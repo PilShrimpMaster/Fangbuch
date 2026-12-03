@@ -358,8 +358,8 @@ function gearChips(cat,id){const g=gearDocs(cat);if(!g.length)return"";
 function markGq(id){const el=$("#"+id),box=document.querySelector(`.gq[data-for="${id}"]`);if(!el||!box)return;box.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.gq.slice(id.length+1)===el.value.trim()))}
 function favPanel(){
  const b=bests();
- const card=sp=>{const c=b[sp]&&b[sp].lengthCm?b[sp]:catches().filter(x=>x.species===sp).sort((x,y)=>(+y.weightG||0)-(+x.weightG||0))[0];const ph=c&&photoRefs(c)[0];const n=catches().filter(x=>x.species===sp).length;
-  return `<button class="fav"${c?` data-open="${esc(c.id)}"`:" data-add"}><span class="fpic">${ph?pimg(ph.pid,"",'loading="lazy"'):sp==="Hecht"?pikeSvg():fishSvg(sp)}</span><span class="ftx"><small>${esc(sp)}</small>${c?`<b>${c.lengthCm?fmtL(c.lengthCm):c.weightG?nf.format(c.weightG/1000)+" kg":"PB"}</b><span>${[c.lengthCm&&c.weightG?nf.format(c.weightG/1000)+" kg":"",fmtD(c.at),c.spot?esc(c.spot):""].filter(Boolean).join(" · ")}</span><span>${pl(n,"Fang","Fänge")} insgesamt</span>`:`<b>–</b><span>Noch kein ${esc(sp)} im Fangbuch</span>`}</span></button>`};
+ const card=sp=>{const c=b[sp]&&b[sp].lengthCm?b[sp]:catches().filter(x=>x.species===sp).sort((x,y)=>(+y.weightG||0)-(+x.weightG||0))[0];const n=catches().filter(x=>x.species===sp).length;
+  return `<button class="fav"${c?` data-open="${esc(c.id)}"`:" data-add"}><span class="fpic">${fishSvg(sp)}</span><span class="ftx"><small>${esc(sp)}</small>${c?`<b>${c.lengthCm?fmtL(c.lengthCm):c.weightG?nf.format(c.weightG/1000)+" kg":"PB"}</b><span>${[c.lengthCm&&c.weightG?nf.format(c.weightG/1000)+" kg":"",fmtD(c.at),c.spot?esc(c.spot):""].filter(Boolean).join(" · ")}</span><span>${pl(n,"Fang","Fänge")} insgesamt</span>`:`<b>–</b><span>Noch kein ${esc(sp)} im Fangbuch</span>`}</span></button>`};
  return `<div class="panel w"><div class="ph2"><h2>Meine Zielfische</h2><button class="btn sm" data-v="stats">Statistik</button></div><div class="favs">${FAVS().map(card).join("")}</div></div>`;
 }
 function homeView(){
