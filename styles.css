@@ -362,3 +362,13 @@ details.grp .fgrid{padding-bottom:14px}
 .ftx span{font-size:13px;color:var(--mute)}
 @media(max-width:640px){.favs{grid-template-columns:1fr}.fav{grid-template-columns:120px minmax(0,1fr);grid-template-rows:none}.fpic{aspect-ratio:auto;min-height:100%}.ftx b{font-size:26px}}
 .fmapw #fmap{margin-top:8px}
+
+/* equipment */
+.gq{margin-top:6px;max-height:88px;overflow:auto}
+.gq button.on,.qs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.gr{border:0;background:none;width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer;gap:12px}
+.gr span small{display:block;color:var(--mute);font-size:13px;font-weight:400}
+.gr>small{text-align:right}
+.linkbtn{border:0;background:none;padding:0;color:var(--bobink);font:inherit;font-weight:700;cursor:pointer;text-decoration:underline}
+.gr>small{font-family:inherit;font-weight:600;font-size:14px;line-height:1.3;color:var(--mute);white-space:normal}
+@media(max-width:1400px){.tab{font-size:16px;padding:9px 7px}}

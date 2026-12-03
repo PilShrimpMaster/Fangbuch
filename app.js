@@ -91,6 +91,9 @@ const isCatch=x=>!x.kind||x.kind==="catch";
 const catches=()=>items.filter(isCatch);
 const sessions=()=>items.filter(x=>x.kind==="session");
 const spotDocs=()=>items.filter(x=>x.kind==="spot");
+/* equipment: items of kind "gear" with cat = the catch field they fill */
+const GEARCATS=[["bait","Köder","z. B. Gummifisch 12 cm, Motoroil"],["rod","Ruten","z. B. Spinnrute 2,70 m, 20–60 g"],["reel","Rollen","z. B. Stationärrolle 3000"],["line","Schnüre","z. B. Geflecht 0,12 mm"],["rig","Montagen","z. B. Texas-Rig, Dropshot"],["hook","Haken & Vorfächer","z. B. Stahlvorfach 40 cm"]];
+const gearDocs=cat=>items.filter(x=>x.kind==="gear"&&(!cat||x.cat===cat)).sort((a,b)=>(a.name||"").localeCompare(b.name||"","de"));
 const settings=()=>items.find(x=>x.id==="settings")||{id:"settings",kind:"settings"};
 const rules=()=>settings().rulesRegion===RULES_REGION&&settings().rules||DEFAULT_RULES;
 const FAVS=()=>Array.isArray(settings().favs)&&settings().favs.length?settings().favs:["Hecht","Zander","Barsch"];
@@ -238,7 +241,7 @@ function ruleWarn(species,len,at){
 }
 
 /* ================= views ================= */
-const VIEWS={home:"Start",log:"Fänge",stats:"Statistik",forecast:"Prognose",goals:"Erfolge",days:"Angeltage",spots:"Karte",review:"Rückblick",lexicon:"Lexikon",rules:"Regeln"};
+const VIEWS={home:"Start",log:"Fänge",stats:"Statistik",gear:"Equipment",forecast:"Prognose",goals:"Erfolge",days:"Angeltage",spots:"Karte",review:"Rückblick",lexicon:"Lexikon",rules:"Regeln"};
 function setView(v){
  if(v==="more"){openMore();return}
  if(!VIEWS[v])v="home";
@@ -254,7 +257,7 @@ function render(){
  if(!ready){app.innerHTML='<div class="loading">Fangbuch wird geladen …</div>';return}
  const empty=!catches().length&&!sessions().length;
  if(empty&&["log","stats","goals","days","review"].includes(view)){app.innerHTML=emptyView();return}
- const fn={home:homeView,log:logView,stats:statsView,forecast:forecastView,goals:goalsView,days:daysView,spots:spotsView,review:reviewView,lexicon:lexView,rules:rulesView}[view];
+ const fn={home:homeView,log:logView,stats:statsView,forecast:forecastView,goals:goalsView,days:daysView,spots:spotsView,gear:gearView,review:reviewView,lexicon:lexView,rules:rulesView}[view];
  app.innerHTML=fn()+footer();
  drawAll();
 }
@@ -276,6 +279,40 @@ const inClosed=(r,md)=>r.from&&r.to&&(r.from<=r.to?md>=r.from&&md<=r.to:md>=r.fr
 function heroBand(sub,actions){
  return `<section class="hero"><div class="wrap"><div class="htxt"><h1>${greet()}!</h1><p class="sub">${sub}</p><div class="hbtns">${actions}</div></div><div class="pikewrap">${pikeSvg({cls:"pike"})}</div></div><svg class="waves" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 22q50-14 100 0t100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0V40H0Z" fill="var(--bg)"/></svg></section>`;
 }
+function gearView(){
+ const total=gearDocs().length;
+ const sec=([cat,label,ph])=>{const g=gearDocs(cat);
+  const rows=g.map(x=>{const cs=catches().filter(c=>String(c[cat]||"").trim()===x.name);const b=[...cs].sort((a,b)=>(+b.lengthCm||0)-(+a.lengthCm||0))[0];
+   return `<button class="row2 gr" data-gear="${esc(x.id)}"><span><b>${esc(x.name)}</b>${x.notes?`<small>${esc(x.notes)}</small>`:""}</span><small>${cs.length?pl(cs.length,"Fang","Fänge")+(b&&b.lengthCm?` · bester ${esc(b.species)} ${fmtL(b.lengthCm)}`:""):"noch kein Fang"}</small></button>`}).join("");
+  return `<div class="panel"><div class="ph2"><h2>${label}</h2><button class="btn sm" data-gearnew="${cat}">${ic.plus||"+"} Neu</button></div>${rows?`<div class="rows2">${rows}</div>`:`<p class="hint">Noch nichts angelegt. ${ph}</p>`}</div>`};
+ const missing=GEARCATS.reduce((n,[cat])=>n+uniq(cat).filter(v=>!gearDocs(cat).some(x=>x.name===v)).length,0);
+ return slimBand("Equipment",total?pl(total,"Teil","Teile")+" in deiner Ausrüstung":"Köder, Ruten, Rollen und mehr",missing?`<button class="bandbtn" data-act="gearimport">${missing} aus deinen Fängen übernehmen</button>`:"")+`<div class="wrap"><p class="note">Was du hier anlegst, kannst du beim Eintragen eines Fangs mit einem Tipp auswählen. Zu jedem Teil siehst du, wie viele Fänge du damit hattest.</p><div class="sgrid gearg">${GEARCATS.map(sec).join("")}</div></div>`;
+}
+function openGear(id,cat){
+ const d=items.find(x=>x.id===id);const e=d?{...d}:{id:uid("g_"),kind:"gear",cat:cat||"bait",name:""};editing=e;
+ openSheet(d?"Equipment bearbeiten":"Equipment hinzufügen",`<form id="gearf" class="fgrid" novalidate>
+ <div class="f w"><label for="q-cat">Kategorie</label><select id="q-cat">${GEARCATS.map(([k,l])=>`<option value="${k}"${e.cat===k?" selected":""}>${l}</option>`).join("")}</select></div>
+ ${fld("q-name","Bezeichnung",e.name,{w:1,ph:(GEARCATS.find(x=>x[0]===e.cat)||GEARCATS[0])[2]})}
+ <div class="f w"><label for="q-no">Details</label><textarea id="q-no" placeholder="Farbe, Gewicht, Länge, Hersteller …">${esc(e.notes)}</textarea></div>
+ ${d?'<p class="note w" style="margin:0">Wenn du den Namen änderst, werden deine bisherigen Fänge mit diesem Teil automatisch angepasst.</p>':""}
+ <p class="err f w" id="qerr" hidden></p><div id="cfm" class="w"></div></form>`,
+ `${d?`<button class="btn dng" data-del="${esc(e.id)}">Löschen</button>`:`<button class="btn" data-close>Abbrechen</button>`}<button class="btn pri" form="gearf" type="submit">Speichern</button>`);
+}
+async function submitGear(ev){
+ ev.preventDefault();const name=$("#q-name").value.trim(),cat=$("#q-cat").value,err=$("#qerr");
+ if(!name){err.textContent="Bitte gib eine Bezeichnung an.";err.hidden=false;return}
+ if(gearDocs(cat).some(x=>x.name===name&&x.id!==editing.id)){err.textContent="Das gibt es in dieser Kategorie schon.";err.hidden=false;return}
+ const old=items.find(x=>x.id===editing.id);
+ await saveDoc({...editing,cat,name,notes:$("#q-no").value.trim()});
+ if(old&&old.name!==name&&old.cat===cat)for(const c of catches().filter(c=>c[cat]===old.name))await saveDoc({...c,[cat]:name});
+ closeSheet();toast("Gespeichert");
+}
+async function gearImport(){
+ let n=0;for(const [cat] of GEARCATS)for(const v of uniq(cat))if(!gearDocs(cat).some(x=>x.name===v)){const demo=catches().filter(c=>c[cat]===v).every(c=>c.demo);await saveDoc({id:uid("g_"),kind:"gear",cat,name:v,...(demo?{demo:true}:{})});n++}
+ toast(n?pl(n,"Teil","Teile")+" übernommen":"Schon alles übernommen");
+}
+function gearChips(cat,id){const g=gearDocs(cat);return g.length?`<div class="qs gq" data-for="${id}">${g.map(x=>`<button type="button" data-gq="${id}|${esc(x.name)}">${esc(x.name)}</button>`).join("")}</div>`:""}
+function markGq(id){const el=$("#"+id),box=document.querySelector(`.gq[data-for="${id}"]`);if(!el||!box)return;box.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.gq.slice(id.length+1)===el.value.trim()))}
 function favPanel(){
  const b=bests();
  const card=sp=>{const c=b[sp]&&b[sp].lengthCm?b[sp]:catches().filter(x=>x.species===sp).sort((x,y)=>(+y.weightG||0)-(+x.weightG||0))[0];const ph=c&&photoRefs(c)[0];const n=catches().filter(x=>x.species===sp).length;
@@ -658,11 +695,12 @@ function openForm(c){
  <div class="f w"><span class="lb">Fotos <small>(bis zu 6)</small></span><div class="thumbs" id="thumbs"></div></div>
  ${fld("f-spot","Gewässer / Spot",e.spot,{list:"dl-spot",ph:"z. B. Altrhein, Steg 3"})}
  <div class="w fmapw"><button type="button" class="btn sm" data-act="fmap">${ic.loc}Spot auf Karte markieren</button><div id="fmapbox" hidden><div class="map sm" id="fmap"></div><p class="hint" style="margin:6px 0 0">Tippe auf einen orangen Spot, um ihn zu übernehmen, oder tippe irgendwo hin, um die Stelle zu markieren. Mit Namen wird sie beim Speichern als neuer Spot angelegt.</p></div></div>
- ${fld("f-bait","Köder",e.bait,{list:"dl-bait",ph:"z. B. Gummifisch 12 cm"})}
+ <div class="w">${fld("f-bait","Köder",e.bait,{list:"dl-bait",ph:"z. B. Gummifisch 12 cm"})}${gearChips("bait","f-bait")}</div>
  <div class="f"><label for="f-me">Methode</label><select id="f-me">${opts(METHODS,e.method)}</select></div>
  ${fld("f-depth","Tiefe",e.depth,{type:"number",im:"decimal",step:"0.1",unit:"m",ph:"–"})}
- <details class="grp" id="grp-gear"${e.rig||e.rod||e.line||e.hook?" open":""}><summary>Ausrüstung</summary><div class="fgrid">
- ${fld("f-rig","Montage",e.rig,{list:"dl-rig",ph:"z. B. Texas-Rig"})}${fld("f-rod","Rute & Rolle",e.rod,{list:"dl-rod",ph:"z. B. Spinnrute 2,70 m"})}${fld("f-line","Schnur",e.line,{list:"dl-line",ph:"z. B. Geflecht 0,12 mm"})}${fld("f-hook","Haken / Vorfach",e.hook,{list:"dl-hook",ph:"z. B. Stahlvorfach"})}</div></details>
+ <details class="grp" id="grp-gear"${e.rig||e.rod||e.reel||e.line||e.hook?" open":""}><summary>Ausrüstung</summary><div class="fgrid">
+ ${[["rod","f-rod","Rute","z. B. Spinnrute 2,70 m"],["reel","f-reel","Rolle","z. B. Stationärrolle 3000"],["line","f-line","Schnur","z. B. Geflecht 0,12 mm"],["rig","f-rig","Montage","z. B. Texas-Rig"],["hook","f-hook","Haken / Vorfach","z. B. Stahlvorfach"]].map(([k,id,l,ph])=>`<div class="w">${fld(id,l,e[k],{list:"dl-"+k,ph})}${gearChips(k,id)}</div>`).join("")}
+ <p class="hint w" style="margin:0">Ausrüstung verwalten unter <button type="button" class="linkbtn" data-v="gear">Equipment</button>.</p></div></details>
  <details class="grp" id="grp-wx"${e.weather||has(e.pressure)?" open":""}><summary>Wetter &amp; Wasser <small id="wxsum">${e.weatherAuto?"automatisch":""}</small></summary><div class="fgrid">
  <div class="f"><label for="f-wx">Wetter</label><select id="f-wx">${opts(WEATHER,e.weather)}</select></div>
  ${fld("f-air","Lufttemperatur",e.airTemp,{type:"number",im:"decimal",step:"0.5",unit:"°C"})}
@@ -675,10 +713,10 @@ function openForm(c){
  <div class="f w"><label for="f-no">Notizen</label><textarea id="f-no" placeholder="Drill, Stelle, Besonderheiten …">${esc(e.notes)}</textarea></div>
  <datalist id="dl-sp">${[...new Set([...uniq("species"),...SPECIES])].map(s=>`<option value="${esc(s)}">`).join("")}</datalist>
  <datalist id="dl-spot">${spotNames().map(s=>`<option value="${esc(s)}">`).join("")}</datalist>
- ${["bait","rig","rod","line","hook"].map(k=>`<datalist id="dl-${k}">${uniq(k).map(s=>`<option value="${esc(s)}">`).join("")}</datalist>`).join("")}
+ ${["bait","rig","rod","reel","line","hook"].map(k=>`<datalist id="dl-${k}">${[...new Set([...gearDocs(k).map(x=>x.name),...uniq(k)])].map(s=>`<option value="${esc(s)}">`).join("")}</datalist>`).join("")}
  <p class="err f w" id="ferr" hidden></p></form>`;
  openSheet(c?"Fang bearbeiten":"Neuer Fang",body,`<button class="btn" data-close>Abbrechen</button><button class="btn pri" id="saveBtn" form="cf" type="submit">Speichern</button>`);
- drawThumbs();updateWarn();
+ drawThumbs();updateWarn();["f-bait","f-rod","f-reel","f-line","f-rig","f-hook"].forEach(markGq);
  if(!c&&lsGet("fb.autogeo","1")==="1")autoGeoWeather();
 }
 let formMap=null;
@@ -725,9 +763,9 @@ function updateWarn(){const b=$("#fwarn");if(!b)return;const w=$("#f-cr").checke
 function quickFill(){
  const l=sortedCatches()[0];if(!l)return;
  const set=(id,v)=>{const el=$(id);if(el&&has(v))el.value=v};
- set("#f-spot",l.spot);set("#f-bait",l.bait);set("#f-me",l.method);set("#f-rig",l.rig);set("#f-rod",l.rod);set("#f-line",l.line);set("#f-hook",l.hook);set("#f-depth",l.depth);
+ set("#f-spot",l.spot);set("#f-bait",l.bait);set("#f-me",l.method);set("#f-rig",l.rig);set("#f-rod",l.rod);set("#f-reel",l.reel);set("#f-line",l.line);set("#f-hook",l.hook);set("#f-depth",l.depth);
  if(dayKey(l.at)===dayKey(nowLocal())&&!$("#f-pr").value){set("#f-wx",l.weather);set("#f-air",l.airTemp);set("#f-pr",l.pressure);set("#f-wtmp",l.waterTemp);set("#f-wind",l.wind);set("#f-wd",l.windDir)}
- if(l.rig||l.rod)$("#grp-gear").open=true;
+ if(l.rig||l.rod||l.reel)$("#grp-gear").open=true;["f-bait","f-rod","f-reel","f-line","f-rig","f-hook"].forEach(markGq);
  toast("Vom letzten Fang übernommen");
 }
 async function submitForm(ev){
@@ -737,7 +775,7 @@ async function submitForm(ev){
  const btn=$("#saveBtn");btn.disabled=true;btn.textContent="Speichern …";
  try{
   const wt=n("#f-wt");
-  const c={...editing,kind:"catch",species:v("#f-sp"),lengthCm:n("#f-len")>0?n("#f-len"):undefined,weightG:wt>0?Math.round(wt*1000):undefined,at:v("#f-at")||nowLocal(),spot:v("#f-spot"),bait:v("#f-bait"),method:v("#f-me"),depth:n("#f-depth"),rig:v("#f-rig"),rod:v("#f-rod"),line:v("#f-line"),hook:v("#f-hook"),weather:v("#f-wx"),airTemp:n("#f-air"),pressure:n("#f-pr"),waterTemp:n("#f-wtmp"),wind:n("#f-wind"),windDir:v("#f-wd"),released:$("#f-cr").checked,notes:$("#f-no").value.trim()};
+  const c={...editing,kind:"catch",species:v("#f-sp"),lengthCm:n("#f-len")>0?n("#f-len"):undefined,weightG:wt>0?Math.round(wt*1000):undefined,at:v("#f-at")||nowLocal(),spot:v("#f-spot"),bait:v("#f-bait"),method:v("#f-me"),depth:n("#f-depth"),rig:v("#f-rig"),rod:v("#f-rod"),reel:v("#f-reel"),line:v("#f-line"),hook:v("#f-hook"),weather:v("#f-wx"),airTemp:n("#f-air"),pressure:n("#f-pr"),waterTemp:n("#f-wtmp"),wind:n("#f-wind"),windDir:v("#f-wd"),released:$("#f-cr").checked,notes:$("#f-no").value.trim()};
   if(formGeo){c.lat=+formGeo.lat.toFixed(6);c.lon=+formGeo.lon.toFixed(6);if(formGeo.acc)c.acc=formGeo.acc;else delete c.acc}
   if(formGeo?.picked&&c.spot){const sd=spotDocs().find(x=>x.name===c.spot);if(!sd)await saveDoc({id:uid("p_"),kind:"spot",name:c.spot,lat:c.lat,lon:c.lon});else if(sd.lat==null)await saveDoc({...sd,lat:c.lat,lon:c.lon})}
   const old=photoRefs(editing),refs=[];
@@ -758,7 +796,7 @@ function openDetail(id){
  const body=`${ph.length?`<div class="car">${ph.map((p,i)=>`<button data-lbc="${esc(c.id)}|${i}">${pimg(p.pid,"Foto "+(i+1))}${ph.length>1?`<span>${i+1}/${ph.length}</span>`:""}</button>`).join("")}</div>`:""}
  <div class="dh"><h3>${esc(c.species)}${pb&&pb.id===c.id&&c.lengthCm?'<span class="pb">PB</span>':""}</h3><span class="size" style="font-size:34px">${c.lengthCm?fmtL(c.lengthCm):""}</span></div>
  ${w.length?`<div class="warnbox" style="margin-top:10px"><b>Regel:</b> ${w.map(esc).join(" · ")}</div>`:""}
- <dl class="dl">${f("Gewicht",c.weightG?fmtW(c.weightG):"")}${f("Datum",fmtD(c.at)+(fmtT(c.at)?", "+fmtT(c.at)+" Uhr":""))}${f("Spot",esc(c.spot))}${f("Köder",esc(c.bait))}${f("Methode",esc(c.method))}${f("Tiefe",has(c.depth)?nf.format(c.depth)+" m":"")}${f("Montage",esc(c.rig))}${f("Rute & Rolle",esc(c.rod))}${f("Schnur",esc(c.line))}${f("Haken / Vorfach",esc(c.hook))}${f("Wetter",esc(c.weather))}${f("Luft",has(c.airTemp)?nf.format(c.airTemp)+" °C":"")}${f("Luftdruck",has(c.pressure)?c.pressure+" hPa"+(has(c.pressureTrend)?", "+trendLabel(c.pressureTrend):""):"")}${f("Wind",has(c.wind)?c.wind+" Bft"+(c.windDir?" aus "+esc(c.windDir):""):"")}${f("Wasser",has(c.waterTemp)?nf.format(c.waterTemp)+" °C":"")}${f("Mond",mo.em+" "+mo.name)}${st?f("Sonne",`${fmtHM(st.rise)}–${fmtHM(st.set)}`):""}${f("Verbleib",c.released?"Zurückgesetzt":"Entnommen")}</dl>
+ <dl class="dl">${f("Gewicht",c.weightG?fmtW(c.weightG):"")}${f("Datum",fmtD(c.at)+(fmtT(c.at)?", "+fmtT(c.at)+" Uhr":""))}${f("Spot",esc(c.spot))}${f("Köder",esc(c.bait))}${f("Methode",esc(c.method))}${f("Tiefe",has(c.depth)?nf.format(c.depth)+" m":"")}${f("Montage",esc(c.rig))}${f("Rute",esc(c.rod))}${f("Rolle",esc(c.reel))}${f("Schnur",esc(c.line))}${f("Haken / Vorfach",esc(c.hook))}${f("Wetter",esc(c.weather))}${f("Luft",has(c.airTemp)?nf.format(c.airTemp)+" °C":"")}${f("Luftdruck",has(c.pressure)?c.pressure+" hPa"+(has(c.pressureTrend)?", "+trendLabel(c.pressureTrend):""):"")}${f("Wind",has(c.wind)?c.wind+" Bft"+(c.windDir?" aus "+esc(c.windDir):""):"")}${f("Wasser",has(c.waterTemp)?nf.format(c.waterTemp)+" °C":"")}${f("Mond",mo.em+" "+mo.name)}${st?f("Sonne",`${fmtHM(st.rise)}–${fmtHM(st.set)}`):""}${f("Verbleib",c.released?"Zurückgesetzt":"Entnommen")}</dl>
  ${c.notes?`<div class="notes">${esc(c.notes)}</div>`:""}
  ${c.lat!=null?`<div class="map sm" id="dmap" style="margin-top:14px"></div><p class="hint" style="margin:6px 0 0;font-size:13px;color:var(--mute)">GPS ${(+c.lat).toFixed(5)}, ${(+c.lon).toFixed(5)} · <a href="https://maps.apple.com/?daddr=${+c.lat},${+c.lon}" target="_blank" rel="noopener">Route dorthin</a></p>`:""}
  <div id="cfm"></div>`;
@@ -833,6 +871,7 @@ function openMore(){
  ${it("forecast","Prognose","Beste Zeit heute und die nächsten 7 Tage",'<path d="M3 17l5-6 4 4 4-7 5 9"/>')}
  ${it("goals","Erfolge & Ziele","Abzeichen, Saisonziele, Artenliste",'<path d="M8 4h8v5a4 4 0 0 1-8 0zM12 13v4M8 20h8"/>')}
  ${it("spots","Karte & Spots","Spots und Fänge auf der Karte",'<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>')}
+ ${it("gear","Equipment","Köder, Ruten, Rollen, Schnüre",'<path d="M6 3v12a4 4 0 0 0 8 0v-2"/><path d="M14 13l3-3M6 3l12 0"/>')}
  ${it("days","Angeltage","Auch Tage ohne Fang erfassen",'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>')}
  ${it("review","Jahresrückblick","Deine Saison auf einen Blick",'<path d="M4 4h16v16H4zM4 9h16M9 4v16"/>')}
  ${it("lexicon","Fischarten-Lexikon",LEX.length+" Arten aus Deutschland und Europa",'<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5"/>')}
@@ -882,7 +921,7 @@ async function saveFile(name,data,type){
  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},3000);
 }
 function exportCsv(){
- const cols=[["Datum","at"],["Art","species"],["Länge (cm)","lengthCm"],["Gewicht (g)","weightG"],["Spot","spot"],["Breite","lat"],["Länge (Geo)","lon"],["Köder","bait"],["Methode","method"],["Montage","rig"],["Rute","rod"],["Schnur","line"],["Haken","hook"],["Tiefe (m)","depth"],["Wetter","weather"],["Luft (°C)","airTemp"],["Luftdruck (hPa)","pressure"],["Druck 3h (hPa)","pressureTrend"],["Wind (Bft)","wind"],["Windrichtung","windDir"],["Wasser (°C)","waterTemp"],["Zurückgesetzt","released"],["Notizen","notes"]];
+ const cols=[["Datum","at"],["Art","species"],["Länge (cm)","lengthCm"],["Gewicht (g)","weightG"],["Spot","spot"],["Breite","lat"],["Länge (Geo)","lon"],["Köder","bait"],["Methode","method"],["Montage","rig"],["Rute","rod"],["Rolle","reel"],["Schnur","line"],["Haken","hook"],["Tiefe (m)","depth"],["Wetter","weather"],["Luft (°C)","airTemp"],["Luftdruck (hPa)","pressure"],["Druck 3h (hPa)","pressureTrend"],["Wind (Bft)","wind"],["Windrichtung","windDir"],["Wasser (°C)","waterTemp"],["Zurückgesetzt","released"],["Notizen","notes"]];
  const cell=v=>{v=v==null?"":typeof v==="boolean"?(v?"ja":"nein"):String(v);if(/^[=+\-@]/.test(v)&&isNaN(+v))v="'"+v;return/[";\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
  saveFile("fangbuch.csv","﻿"+[cols.map(c=>c[0]).join(";"),...sortedCatches().map(c=>cols.map(k=>cell(c[k[1]])).join(";"))].join("\n"),"text/csv");
 }
@@ -925,7 +964,7 @@ function drawAll(){
  const sm=$("#spotmap");if(sm)drawSpotMap(sm);
 }
 document.addEventListener("click",async e=>{
- const t=e.target.closest("[data-v],[data-add],[data-open],[data-close],[data-edit],[data-del],[data-delok],[data-delno],[data-sp],[data-qs],[data-act],[data-lm],[data-sy],[data-ry],[data-lg],[data-lex],[data-session],[data-day],[data-spotedit],[data-focus],[data-delgoal],[data-sugg],[data-rmph],[data-lbgal],[data-lbc],[data-lbclose],[data-lbstep]");if(!t)return;
+ const t=e.target.closest("[data-v],[data-add],[data-open],[data-close],[data-edit],[data-del],[data-delok],[data-delno],[data-sp],[data-qs],[data-act],[data-lm],[data-sy],[data-ry],[data-lg],[data-lex],[data-session],[data-day],[data-spotedit],[data-focus],[data-delgoal],[data-sugg],[data-rmph],[data-lbgal],[data-lbc],[data-lbclose],[data-lbstep],[data-gear],[data-gearnew],[data-gq]");if(!t)return;
  const d=t.dataset;
  try{
  if(d.v)setView(d.v);
@@ -938,6 +977,9 @@ document.addEventListener("click",async e=>{
  else if(d.delok){const c=items.find(x=>x.id===d.delok);closeSheet();if(c){await deleteDoc(c);toast("Gelöscht")}}
  else if("sp" in d){spFilter=d.sp;render()}
  else if(d.qs){$("#f-sp").value=d.qs;updateWarn()}
+ else if(d.gq){const i=d.gq.indexOf("|"),id=d.gq.slice(0,i),el=$("#"+id);if(el){el.value=el.value.trim()===d.gq.slice(i+1)?"":d.gq.slice(i+1);markGq(id)}}
+ else if(d.gear)openGear(d.gear);
+ else if(d.gearnew)openGear(null,d.gearnew);
  else if(d.lm){logMode=d.lm;render()}
  else if(d.sy){statYear=d.sy;render()}
  else if(d.ry){reviewYear=+d.ry;render()}
@@ -960,6 +1002,7 @@ document.addEventListener("click",async e=>{
   else if(a==="geo"){const p=await doGeo(false);if(p)doWeather(true)}
   else if(a==="wx")doWeather(false);
   else if(a==="fmap")toggleFormMap();
+  else if(a==="gearimport")await gearImport();
   else if(a==="spotgeo"){try{const p=await getPos();$("#p-ll").value=`${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`;pickMap?.set(p.lat,p.lon)}catch(er){toast(er.message)}}
   else if(a==="account")openAccount();
   else if(a==="signup")doAuth("up");
@@ -971,11 +1014,12 @@ document.addEventListener("click",async e=>{
 });
 document.addEventListener("submit",e=>{const id=e.target.id;e.preventDefault();
  const run=fn=>fn(e).catch(()=>toast("Speichern fehlgeschlagen"));
- if(id==="cf")submitForm(e);else if(id==="sf")run(submitSession);else if(id==="pf")run(submitSpot);else if(id==="gf")run(submitGoal);else if(id==="rulesform")run(saveRules);else if(id==="af")doAuth("in")});
+ if(id==="cf")submitForm(e);else if(id==="sf")run(submitSession);else if(id==="pf")run(submitSpot);else if(id==="gf")run(submitGoal);else if(id==="gearf")run(submitGear);else if(id==="rulesform")run(saveRules);else if(id==="af")doAuth("in")});
 document.addEventListener("input",e=>{
  const id=e.target.id;
  if(id==="q"||id==="lq"){if(id==="q")q=e.target.value;else lexQ=e.target.value;const pos=e.target.selectionStart;render();const n=$("#"+id);if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(x){}}}
  if(["f-sp","f-len","f-at"].includes(id))updateWarn();
+ if(["f-bait","f-rod","f-reel","f-line","f-rig","f-hook"].includes(id))markGq(id);
 });
 document.addEventListener("change",async e=>{
  const id=e.target.id;
