@@ -44,21 +44,31 @@ const LEX=[
 const LEXMAP=Object.fromEntries(LEX.map(l=>[l[0].toLowerCase(),l]));
 const SPECIES=LEX.map(l=>l[0]);
 /* Richtwerte: min cm, closed season MM-DD..MM-DD. Vary by Bundesland and water. */
+/* Bayern: AVBayFiG, Anlage zu § 11 (Fassung gültig ab 01.06.2025). Bezirke und Vereine können abweichen. */
+const RULES_REGION="Bayern";
 const DEFAULT_RULES={
  "Hecht":{min:50,from:"02-15",to:"04-30"},
- "Zander":{min:50,from:"04-01",to:"05-31"},
- "Karpfen":{min:35},
- "Schleie":{min:25},
- "Aal":{min:50},
+ "Zander":{min:50,from:"02-15",to:"04-30"},
+ "Bachforelle":{min:26,from:"10-01",to:"03-15"},
+ "Regenbogenforelle":{min:26,from:"12-15",to:"03-15"},
+ "Seeforelle":{min:60,from:"10-01",to:"03-15"},
+ "Seesaibling":{min:30,from:"10-01",to:"12-31"},
+ "Äsche":{min:35,from:"01-01",to:"04-30"},
+ "Huchen":{min:90,from:"02-15",to:"06-30"},
+ "Renke":{min:30,from:"10-15",to:"12-31"},
+ "Nase":{min:30,from:"03-01",to:"04-30"},
  "Barbe":{min:40,from:"05-01",to:"06-30"},
  "Rapfen":{min:40,from:"03-01",to:"04-30"},
- "Bachforelle":{min:25,from:"10-01",to:"02-28"},
- "Meerforelle":{min:45},
- "Äsche":{min:35,from:"03-01",to:"04-30"},
- "Huchen":{min:70,from:"02-15",to:"05-31"},
- "Lachs":{from:"01-01",to:"12-31"},
- "Dorsch":{min:35},
- "Wolfsbarsch":{min:42}
+ "Aland":{min:30,from:"03-01",to:"04-30"},
+ "Schleie":{min:26,from:"05-01",to:"06-30"},
+ "Aal":{min:50,from:"10-01",to:"12-31"},
+ "Quappe":{min:40},
+ "Karpfen":{min:35},
+ "Frauennerfling":{from:"01-01",to:"12-31"},
+ "Perlfisch":{from:"01-01",to:"12-31"},
+ "Karausche":{from:"01-01",to:"12-31"},
+ "Meerforelle":{from:"01-01",to:"12-31"},
+ "Lachs":{from:"01-01",to:"12-31"}
 };
 
 /* The app's motif: a pike in side view, facing left. viewBox 0 0 600 200. */

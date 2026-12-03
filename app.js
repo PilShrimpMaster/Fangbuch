@@ -92,7 +92,8 @@ const catches=()=>items.filter(isCatch);
 const sessions=()=>items.filter(x=>x.kind==="session");
 const spotDocs=()=>items.filter(x=>x.kind==="spot");
 const settings=()=>items.find(x=>x.id==="settings")||{id:"settings",kind:"settings"};
-const rules=()=>settings().rules||DEFAULT_RULES;
+const rules=()=>settings().rulesRegion===RULES_REGION&&settings().rules||DEFAULT_RULES;
+const FAVS=()=>Array.isArray(settings().favs)&&settings().favs.length?settings().favs:["Hecht","Zander","Barsch"];
 const goalsList=()=>settings().goals||[];
 async function saveDoc(c){
  c.updatedAt=new Date().toISOString();
@@ -275,6 +276,12 @@ const inClosed=(r,md)=>r.from&&r.to&&(r.from<=r.to?md>=r.from&&md<=r.to:md>=r.fr
 function heroBand(sub,actions){
  return `<section class="hero"><div class="wrap"><div class="htxt"><h1>${greet()}!</h1><p class="sub">${sub}</p><div class="hbtns">${actions}</div></div><div class="pikewrap">${pikeSvg({cls:"pike"})}</div></div><svg class="waves" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 22q50-14 100 0t100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0V40H0Z" fill="var(--bg)"/></svg></section>`;
 }
+function favPanel(){
+ const b=bests();
+ const card=sp=>{const c=b[sp]&&b[sp].lengthCm?b[sp]:catches().filter(x=>x.species===sp).sort((x,y)=>(+y.weightG||0)-(+x.weightG||0))[0];const ph=c&&photoRefs(c)[0];const n=catches().filter(x=>x.species===sp).length;
+  return `<button class="fav"${c?` data-open="${esc(c.id)}"`:" data-add"}><span class="fpic">${ph?pimg(ph.pid,"",'loading="lazy"'):sp==="Hecht"?pikeSvg():fishSvg(sp)}</span><span class="ftx"><small>${esc(sp)}</small>${c?`<b>${c.lengthCm?fmtL(c.lengthCm):c.weightG?nf.format(c.weightG/1000)+" kg":"PB"}</b><span>${[c.lengthCm&&c.weightG?nf.format(c.weightG/1000)+" kg":"",fmtD(c.at),c.spot?esc(c.spot):""].filter(Boolean).join(" · ")}</span><span>${pl(n,"Fang","Fänge")} insgesamt</span>`:`<b>–</b><span>Noch kein ${esc(sp)} im Fangbuch</span>`}</span></button>`};
+ return `<div class="panel w"><div class="ph2"><h2>Meine Zielfische</h2><button class="btn sm" data-v="stats">Statistik</button></div><div class="favs">${FAVS().map(card).join("")}</div></div>`;
+}
 function homeView(){
  const yr=new Date().getFullYear(),cs=catches(),ty=cs.filter(c=>yearOf(c.at)===yr);
  const acts=`<button class="btn pri" data-add>Fang eintragen</button><button class="bandbtn" data-act="session">Angeltag ohne Fang</button>`;
@@ -292,6 +299,7 @@ function homeView(){
  const soon=Object.entries(r).filter(([,x])=>{if(!x.from||inClosed(x,md))return false;const f=new Date(yr+"-"+x.from+"T12:00");if(f<new Date())f.setFullYear(yr+1);return (f-new Date())/864e5<=30}).map(([k,x])=>`<div class="row2"><span>${esc(k)}</span><small>ab ${ddmm(x.from)}</small></div>`);
  return heroBand(sub,acts)+`<div class="wrap"><div class="sgrid">
  <div class="panel w"><div class="big"><div><b>${ty.length}</b><span>Fänge ${yr}</span></div><div><b>${new Set(ty.map(c=>c.species)).size}</b><span>Arten ${yr}</span></div><div><b>${days.length}</b><span>Angeltage</span></div><div><b>${days.length?Math.round((days.length-blank)/days.length*100):0} %</b><span>Tage mit Fang</span></div><div><b>${lens.length?Math.round(lens.reduce((a,b)=>a+b,0)/lens.length)+" cm":"–"}</b><span>Ø Länge</span></div></div></div>
+ ${favPanel()}
  ${todayPanel()}
  <div class="panel"><div class="ph2"><h2>Letzte Fänge</h2><button class="btn sm" data-v="log">Alle Fänge</button></div><div class="minis">${last||'<p class="hint">Noch keine Fänge.</p>'}</div></div>
  <div class="panel t"><div class="ph2"><h2>Rekorde</h2><button class="btn sm" data-v="goals">Erfolge</button></div><div class="rows2">${pbs.map(c=>`<button class="row2" data-open="${esc(c.id)}"><span><b>${esc(c.species)}</b></span><small>${fmtL(c.lengthCm)}</small></button>`).join("")||'<p class="hint">Trag Längen ein, dann siehst du hier deine Bestwerte.</p>'}</div></div>
@@ -600,7 +608,7 @@ function openLex(name){
 /* ---------- rules ---------- */
 function rulesView(){
  const r=rules(),names=[...new Set([...Object.keys(r),...uniq("species")])].sort((a,b)=>a.localeCompare(b,"de")),d=s=>s?s.slice(3)+"."+s.slice(0,2):"";
- return slimBand("Schonzeiten & Mindestmaße","Richtwerte, bitte an dein Bundesland und Gewässer anpassen",'<button class="bandbtn" data-act="resetrules">Richtwerte wiederherstellen</button>')+`<div class="wrap"><p class="note">Beim Eintragen warnt dich das Fangbuch, wenn ein entnommener Fisch unter dem Mindestmaß liegt oder in die Schonzeit fällt. Verbindlich sind immer die Landesfischereiverordnung und die Bedingungen deines Erlaubnisscheins. Datum als TT.MM, leere Felder bedeuten „keine Regel“.</p>
+ return slimBand("Schonzeiten & Mindestmaße","Bayern, nach der Fischereiverordnung (AVBayFiG)",'<button class="bandbtn" data-act="resetrules">Bayerische Werte wiederherstellen</button>')+`<div class="wrap"><p class="note">Beim Eintragen warnt dich das Fangbuch, wenn ein entnommener Fisch unter dem Mindestmaß liegt oder in die Schonzeit fällt. Hinterlegt sind die Werte der bayerischen Fischereiverordnung (Stand 06/2025). Gemessen wird von der Kopfspitze bis zum Ende der zusammengelegten Schwanzflosse. Der Aal ist im Donaugebiet nicht geregelt, Seeforelle gilt nur in Donau- und Rheingebiet. Bezirke (z. B. Mittelfranken) und dein Verein können strengere oder abweichende Regeln haben, verbindlich ist immer dein Erlaubnisschein. Datum als TT.MM, leere Felder bedeuten „keine Regel“.</p>
  <form id="rulesform"><div class="panel" style="margin-top:14px;padding:6px 10px"><div class="scroll"><table><thead><tr><th>Art</th><th>Mindestmaß cm</th><th>Schonzeit von</th><th>bis</th></tr></thead><tbody>
  ${names.map(n=>`<tr data-rn="${esc(n)}"><td><b>${esc(n)}</b></td><td><input inputmode="numeric" name="min" value="${r[n]?.min??""}" aria-label="Mindestmaß ${esc(n)}"></td><td><input name="from" placeholder="TT.MM" value="${d(r[n]?.from)}" aria-label="Schonzeit von ${esc(n)}"></td><td><input name="to" placeholder="TT.MM" value="${d(r[n]?.to)}" aria-label="Schonzeit bis ${esc(n)}"></td></tr>`).join("")}
  <tr data-rn=""><td><input name="name" placeholder="Weitere Art" list="dl-sp2" aria-label="Weitere Art"></td><td><input inputmode="numeric" name="min" aria-label="Mindestmaß"></td><td><input name="from" placeholder="TT.MM" aria-label="von"></td><td><input name="to" placeholder="TT.MM" aria-label="bis"></td></tr>
@@ -612,7 +620,7 @@ async function saveRules(e){
  const md=v=>{v=String(v||"").trim();if(!v)return"";const m=v.match(/^(\d{1,2})\.(\d{1,2})\.?$/);if(!m||+m[2]<1||+m[2]>12||+m[1]<1||+m[1]>31){bad=true;return""}return String(m[2]).padStart(2,"0")+"-"+String(m[1]).padStart(2,"0")};
  document.querySelectorAll("#rulesform tr[data-rn]").forEach(tr=>{const name=tr.dataset.rn||tr.querySelector("[name=name]")?.value.trim();if(!name)return;const min=num(tr.querySelector("[name=min]").value),from=md(tr.querySelector("[name=from]").value),to=md(tr.querySelector("[name=to]").value);const o={};if(min)o.min=min;if(from&&to){o.from=from;o.to=to}if(Object.keys(o).length)out[name]=o});
  if(bad){toast("Bitte Datum als TT.MM eingeben, z. B. 15.02");return}
- await saveSettings({rules:out});toast("Regeln gespeichert");
+ await saveSettings({rules:out,rulesRegion:RULES_REGION});toast("Regeln gespeichert");
 }
 
 /* ================= sheets ================= */
@@ -628,7 +636,7 @@ let sheetMaps=[];
 function closeSheet(now){
  sheetMaps.forEach(m=>m.remove());sheetMaps=[];
  document.querySelectorAll(".sheet,.scrim").forEach(el=>{if(now){el.remove();return}el.classList.remove("on");setTimeout(()=>el.remove(),260)});
- document.documentElement.style.overflow="";formPhotos.forEach(p=>p.file&&URL.revokeObjectURL(p.url));formPhotos=[];formGeo=null;
+ document.documentElement.style.overflow="";formPhotos.forEach(p=>p.file&&URL.revokeObjectURL(p.url));formPhotos=[];formGeo=null;formMap=null;
 }
 const opts=(arr,v)=>`<option value="">–</option>`+arr.map(o=>`<option${o===v?" selected":""}>${esc(o)}</option>`).join("")+(v&&!arr.includes(v)?`<option selected>${esc(v)}</option>`:"");
 const fld=(id,label,val,o={})=>`<div class="f${o.w?" w":""}"><label for="${id}">${label}</label>${o.unit?`<div class="unit">`:""}<input id="${id}" ${o.type?`type="${o.type}"`:""} ${o.im?`inputmode="${o.im}"`:""} ${o.step?`step="${o.step}"`:""} ${o.list?`list="${o.list}"`:""} value="${esc(val)}" placeholder="${esc(o.ph||"")}" autocomplete="off">${o.unit?`<span>${o.unit}</span></div>`:""}</div>`;
@@ -649,6 +657,7 @@ function openForm(c){
  <div class="geo w"><span id="geotxt">${geoText()}</span><button type="button" class="btn sm" data-act="geo">${ic.loc}Standort</button><button type="button" class="btn sm" data-act="wx">Wetter laden</button></div>
  <div class="f w"><span class="lb">Fotos <small>(bis zu 6)</small></span><div class="thumbs" id="thumbs"></div></div>
  ${fld("f-spot","Gewässer / Spot",e.spot,{list:"dl-spot",ph:"z. B. Altrhein, Steg 3"})}
+ <div class="w fmapw"><button type="button" class="btn sm" data-act="fmap">${ic.loc}Spot auf Karte markieren</button><div id="fmapbox" hidden><div class="map sm" id="fmap"></div><p class="hint" style="margin:6px 0 0">Tippe auf einen orangen Spot, um ihn zu übernehmen, oder tippe irgendwo hin, um die Stelle zu markieren. Mit Namen wird sie beim Speichern als neuer Spot angelegt.</p></div></div>
  ${fld("f-bait","Köder",e.bait,{list:"dl-bait",ph:"z. B. Gummifisch 12 cm"})}
  <div class="f"><label for="f-me">Methode</label><select id="f-me">${opts(METHODS,e.method)}</select></div>
  ${fld("f-depth","Tiefe",e.depth,{type:"number",im:"decimal",step:"0.1",unit:"m",ph:"–"})}
@@ -671,6 +680,21 @@ function openForm(c){
  openSheet(c?"Fang bearbeiten":"Neuer Fang",body,`<button class="btn" data-close>Abbrechen</button><button class="btn pri" id="saveBtn" form="cf" type="submit">Speichern</button>`);
  drawThumbs();updateWarn();
  if(!c&&lsGet("fb.autogeo","1")==="1")autoGeoWeather();
+}
+let formMap=null;
+function toggleFormMap(){
+ const box=$("#fmapbox");if(!box)return;box.hidden=!box.hidden;if(box.hidden)return;
+ if(formMap){setTimeout(()=>formMap.map.invalidateSize(),50);return}
+ if(!window.L){box.innerHTML='<p class="hint">Karte offline nicht verfügbar.</p>';return}
+ const sl=spotLoc($("#f-spot")?.value.trim()),start=formGeo||sl;
+ const pick=(la,lo,name)=>{formGeo={lat:la,lon:lo,picked:true};const t=$("#geotxt");
+  const sf=$("#f-spot");if(name&&sf)sf.value=name;else if(sf&&!sf.value){const ns=nearestSpot(formGeo,150);if(ns)sf.value=ns.name}
+  if(t)t.innerHTML=`<b>Auf Karte markiert:</b> ${la.toFixed(5)}, ${lo.toFixed(5)}`+(sf?.value?` · <b>${esc(sf.value)}</b>`:"");
+  doWeather(true)};
+ formMap=miniMap($("#fmap"),start?+start.lat:null,start?+start.lon:null,(la,lo)=>pick(la,lo));
+ if(!formMap)return;maps.splice(maps.indexOf(formMap.map),1);sheetMaps.push(formMap.map);
+ if(!start){const h=homeLoc();formMap.map.setView([h.lat,h.lon],h.name==="Mitte Deutschlands"?6:12)}
+ spotDocs().filter(s=>s.lat!=null).forEach(s=>L.circleMarker([+s.lat,+s.lon],{radius:9,color:"#fff",weight:2,fillColor:"#ff5a1f",fillOpacity:.95,bubblingMouseEvents:false}).addTo(formMap.map).bindTooltip(esc(s.name)).on("click",()=>{formMap.set(+s.lat,+s.lon);pick(+s.lat,+s.lon,s.name)}));
 }
 function geoText(){return formGeo?`<b>GPS:</b> ${formGeo.lat.toFixed(5)}, ${formGeo.lon.toFixed(5)}${formGeo.acc?` (±${formGeo.acc} m)`:""}`:"Standort und Wetter werden automatisch übernommen, wenn du es erlaubst."}
 async function doGeo(silent){
@@ -714,7 +738,8 @@ async function submitForm(ev){
  try{
   const wt=n("#f-wt");
   const c={...editing,kind:"catch",species:v("#f-sp"),lengthCm:n("#f-len")>0?n("#f-len"):undefined,weightG:wt>0?Math.round(wt*1000):undefined,at:v("#f-at")||nowLocal(),spot:v("#f-spot"),bait:v("#f-bait"),method:v("#f-me"),depth:n("#f-depth"),rig:v("#f-rig"),rod:v("#f-rod"),line:v("#f-line"),hook:v("#f-hook"),weather:v("#f-wx"),airTemp:n("#f-air"),pressure:n("#f-pr"),waterTemp:n("#f-wtmp"),wind:n("#f-wind"),windDir:v("#f-wd"),released:$("#f-cr").checked,notes:$("#f-no").value.trim()};
-  if(formGeo){c.lat=+formGeo.lat.toFixed(6);c.lon=+formGeo.lon.toFixed(6);c.acc=formGeo.acc}
+  if(formGeo){c.lat=+formGeo.lat.toFixed(6);c.lon=+formGeo.lon.toFixed(6);if(formGeo.acc)c.acc=formGeo.acc;else delete c.acc}
+  if(formGeo?.picked&&c.spot){const sd=spotDocs().find(x=>x.name===c.spot);if(!sd)await saveDoc({id:uid("p_"),kind:"spot",name:c.spot,lat:c.lat,lon:c.lon});else if(sd.lat==null)await saveDoc({...sd,lat:c.lat,lon:c.lon})}
   const old=photoRefs(editing),refs=[];
   for(const p of formPhotos){if(p.file){const b=await shrink(p.file,1600,.84);refs.push({pid:await addPhoto(b)})}else refs.push({pid:p.pid})}
   c.photos=refs;
@@ -934,13 +959,14 @@ document.addEventListener("click",async e=>{
   else if(a==="quickfill")quickFill();else if(a==="session")openSession();else if(a==="spot")openSpot("");else if(a==="goal")openGoal();
   else if(a==="geo"){const p=await doGeo(false);if(p)doWeather(true)}
   else if(a==="wx")doWeather(false);
+  else if(a==="fmap")toggleFormMap();
   else if(a==="spotgeo"){try{const p=await getPos();$("#p-ll").value=`${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`;pickMap?.set(p.lat,p.lon)}catch(er){toast(er.message)}}
   else if(a==="account")openAccount();
   else if(a==="signup")doAuth("up");
   else if(a==="signout"){await sb.auth.signOut();session=null;setSync("off");closeSheet();toast("Abgemeldet. Deine Daten bleiben auf diesem Gerät.");render()}
   else if(a==="syncnow"){await sync();const s=$("#acctstate");if(s)s.innerHTML=acctState();toast(syncErr?"Sync fehlgeschlagen":"Synchronisiert")}
   else if(a==="savecfg"){const url=$("#c-url").value.trim(),key=$("#c-key").value.trim();if(!/^https:\/\/[\w.-]+\.supabase\.co\/?$/.test(url)||key.length<20){toast("Bitte URL (https://….supabase.co) und Key prüfen");return}lsSet("fb.cfg",JSON.stringify({url:url.replace(/\/$/,""),key}));location.reload()}
-  else if(a==="resetrules"){await saveSettings({rules:DEFAULT_RULES});toast("Richtwerte wiederhergestellt")}}
+  else if(a==="resetrules"){await saveSettings({rules:DEFAULT_RULES,rulesRegion:RULES_REGION});toast("Bayerische Werte wiederhergestellt")}}
  }catch(er){toast("Das hat nicht geklappt. Bitte erneut versuchen.")}
 });
 document.addEventListener("submit",e=>{const id=e.target.id;e.preventDefault();
