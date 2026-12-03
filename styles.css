@@ -372,3 +372,19 @@ details.grp .fgrid{padding-bottom:14px}
 .linkbtn{border:0;background:none;padding:0;color:var(--bobink);font:inherit;font-weight:700;cursor:pointer;text-decoration:underline}
 .gr>small{font-family:inherit;font-weight:600;font-size:14px;line-height:1.3;color:var(--mute);white-space:normal}
 @media(max-width:1400px){.tab{font-size:16px;padding:9px 7px}}
+/* baits with photos */
+.baits{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.bait{display:grid;grid-template-rows:auto 1fr;border:0;background:var(--surf);border-radius:14px;padding:0;overflow:hidden;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.bpic{aspect-ratio:4/3;background:linear-gradient(160deg,#0e3a34,#145247);display:grid;place-items:center;overflow:hidden}
+.bpic img{width:100%;height:100%;object-fit:cover}
+.bpic svg{width:80%}
+.btx{display:grid;gap:1px;padding:8px 10px 10px}
+.btx b{font-weight:700;line-height:1.25}
+.btx small{font-size:12.5px;color:var(--mute)}
+@media(max-width:480px){.baits{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.gqb{max-height:190px}
+.gq button{display:inline-flex;align-items:center;gap:8px;text-align:left;line-height:1.2}
+.gq button small{display:block;font-size:11px;font-weight:500;opacity:.7}
+.gt{width:40px;height:30px;border-radius:7px;overflow:hidden;background:#145247;display:grid;place-items:center;flex:none;margin:-2px 0 -2px -6px}
+.gt img{width:100%;height:100%;object-fit:cover}
+.gt svg{width:90%}

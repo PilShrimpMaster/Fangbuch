@@ -37,18 +37,7 @@ const ic={
  loc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>',
  cloud:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a5 5 0 0 1-.6-9.96A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/></svg>'
 };
-function fishSvg(name){
- const l=LEXMAP[String(name||"").toLowerCase()];const [r,body,belly,pat]=l?l[9]:[.28,"#6f8a80","#e8eee8","plain"];
- const H=Math.max(24,Math.min(100,200*r)),cy=50,top=cy-H/2,bot=cy+H/2,flat=r>=.46,cid="cl"+Math.random().toString(36).slice(2,8);
- let p="";
- if(pat==="bars")for(let i=0;i<5;i++)p+=`<path d="M${60+i*20} ${top+4}q4 ${H*.3} 0 ${H*.55}" stroke="#2a3320" stroke-width="6" opacity=".45" fill="none"/>`;
- if(pat==="spots"||pat==="dots"){let s=7;for(let i=0;i<14;i++){s=s*16807%2147483647;const x=40+(s%120);s=s*16807%2147483647;const y=top+6+(s%Math.max(6,(H*.55|0)));p+=`<circle cx="${x}" cy="${y}" r="${pat==="dots"?2.6:3.6}" fill="${pat==="dots"?"#c2412a":"#e6e2b0"}" opacity=".8"/>`}}
- if(pat==="waves")for(let i=0;i<6;i++)p+=`<path d="M${50+i*17} ${top+3}q6 6 0 12t0 12" stroke="#10302f" stroke-width="3" fill="none" opacity=".6"/>`;
- if(pat==="scales")for(let i=0;i<5;i++)for(let j=0;j<3;j++)p+=`<path d="M${60+i*18} ${top+10+j*12}a6 6 0 0 1 12 0" stroke="#5a4518" stroke-width="1.5" fill="none" opacity=".5"/>`;
- const bp=flat?`M20 ${cy}C30 ${top} 150 ${top} 170 ${cy}C150 ${bot} 30 ${bot} 20 ${cy}Z`:`M14 ${cy}C30 ${top-2} 120 ${top-4} 165 ${cy-4}L165 ${cy+4}C120 ${bot+4} 30 ${bot+2} 14 ${cy}Z`;
- const t=Math.min(26,H*.55);
- return `<svg viewBox="0 0 200 100" aria-hidden="true"><clipPath id="${cid}"><path d="${bp}"/></clipPath><path d="M160 ${cy}L192 ${cy-t}L184 ${cy}L192 ${cy+t}Z" fill="${body}"/><path d="M80 ${top+3}Q100 ${top-14} 125 ${top+5}Z" fill="${body}" opacity=".85"/><path d="${bp}" fill="${body}"/><g clip-path="url(#${cid})"><rect x="0" y="${cy+H*.12}" width="200" height="${H}" fill="${belly}" opacity=".9"/>${p}</g><circle cx="${flat?36:30}" cy="${cy-H*.12}" r="${Math.max(3,H*.08)}" fill="#fff"/><circle cx="${flat?36:30}" cy="${cy-H*.12}" r="${Math.max(1.6,H*.045)}" fill="#111"/></svg>`;
-}
+function fishSvg(name){return fishArt(name)}
 
 /* ================= astronomy ================= */
 function moon(d){const age=(((d.getTime()/864e5+2440587.5-2451550.1)/29.530588853)%1+1)%1;const idx=Math.round(age*8)%8;const names=["Neumond","Zunehmende Sichel","Erstes Viertel","Zunehmender Mond","Vollmond","Abnehmender Mond","Letztes Viertel","Abnehmende Sichel"];const em=["🌑","🌒","🌓","🌔","🌕","🌖","🌗","🌘"];return{age,idx,name:names[idx],em:em[idx],illum:(1-Math.cos(2*Math.PI*age))/2}}
@@ -92,7 +81,11 @@ const catches=()=>items.filter(isCatch);
 const sessions=()=>items.filter(x=>x.kind==="session");
 const spotDocs=()=>items.filter(x=>x.kind==="spot");
 /* equipment: items of kind "gear" with cat = the catch field they fill */
-const GEARCATS=[["bait","Köder","z. B. Gummifisch 12 cm, Motoroil"],["rod","Ruten","z. B. Spinnrute 2,70 m, 20–60 g"],["reel","Rollen","z. B. Stationärrolle 3000"],["line","Schnüre","z. B. Geflecht 0,12 mm"],["rig","Montagen","z. B. Texas-Rig, Dropshot"],["hook","Haken & Vorfächer","z. B. Stahlvorfach 40 cm"]];
+const GEARCATS=[["bait","Köder","z. B. Gummifisch 12 cm, Motoroil"],["rod","Ruten","z. B. Hechtrute 2,70 m"],["rig","Montagen","z. B. Texas-Rig, Dropshot"],["hook","Haken & Vorfächer","z. B. Stahlvorfach 40 cm"]];
+const OLDCATS=[["reel","Rollen (älter)",""],["line","Schnüre (älter)",""]];
+const BAITSUBS=[["shad","Gummifisch / Shad"],["jerk","Jerkbait"],["twitch","Twitchbait"],["crank","Crankbait / Wobbler"],["swim","Swimbait"],["spinnerbait","Spinnerbait"],["chatter","Chatterbait"],["spinner","Spinner"],["spoon","Blinker / Löffel"],["top","Topwater"],["jig","Jig / Jighead"],["ds","Dropshot-Köder"],["creature","Creature / Krebs"],["dead","Dead Bait"],["natural","Naturköder"],["boilie","Boilie / Pellet / Mais"],["fly","Fliege"],["other","Sonstiges"]];
+const guessSub=n=>{n=String(n||"").toLowerCase();const r=[[/gummi|shad|gufi|kopyto|easy shiner/,"shad"],[/jerk/,"jerk"],[/twitch/,"twitch"],[/wobbler|crank/,"crank"],[/swim/,"swim"],[/spinnerbait/,"spinnerbait"],[/chatter/,"chatter"],[/spinner|mepps/,"spinner"],[/blinker|löffel|spoon/,"spoon"],[/popper|topwater|stickbait|walk/,"top"],[/jig/,"jig"],[/dropshot|drop shot/,"ds"],[/krebs|creature|craw/,"creature"],[/köderfisch|dead ?bait|totes?/,"dead"],[/wurm|made|maden|tauwurm|mistwurm|teig|brot/,"natural"],[/boilie|pellet|mais/,"boilie"],[/fliege|nymphe|streamer/,"fly"]];const m=r.find(([re])=>re.test(n));return m?m[1]:undefined};
+const subName=k=>(BAITSUBS.find(x=>x[0]===k)||[,""])[1];
 const gearDocs=cat=>items.filter(x=>x.kind==="gear"&&(!cat||x.cat===cat)).sort((a,b)=>(a.name||"").localeCompare(b.name||"","de"));
 const settings=()=>items.find(x=>x.id==="settings")||{id:"settings",kind:"settings"};
 const rules=()=>settings().rulesRegion===RULES_REGION&&settings().rules||DEFAULT_RULES;
@@ -279,39 +272,89 @@ const inClosed=(r,md)=>r.from&&r.to&&(r.from<=r.to?md>=r.from&&md<=r.to:md>=r.fr
 function heroBand(sub,actions){
  return `<section class="hero"><div class="wrap"><div class="htxt"><h1>${greet()}!</h1><p class="sub">${sub}</p><div class="hbtns">${actions}</div></div><div class="pikewrap">${pikeSvg({cls:"pike"})}</div></div><svg class="waves" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 22q50-14 100 0t100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0V40H0Z" fill="var(--bg)"/></svg></section>`;
 }
+let gearSub="",gearPh=null;
+function lureSvg(sub){
+ const k=sub||"other",c="#ff5a1f",d="#7a2a0a",hook=`<path d="M0 0" />`;
+ const treble=(x,y)=>`<path d="M${x} ${y}v14M${x} ${y+14}c-6 0-8-6-8-9M${x} ${y+14}c6 0 8-6 8-9" stroke="#c9ccc8" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cx="${x}" cy="${y}" r="3" fill="none" stroke="#c9ccc8" stroke-width="2"/>`;
+ const body={
+  shad:`<path d="M20 50C30 32 80 30 120 40L140 46L172 30L166 50L172 70L140 54L120 60C80 70 30 68 20 50Z" fill="${c}"/><circle cx="36" cy="46" r="4" fill="#111"/>`,
+  jerk:`<path d="M18 50C30 36 110 36 160 48C110 62 30 64 18 50Z" fill="${c}"/><circle cx="34" cy="47" r="4" fill="#111"/>${treble(70,58)}${treble(130,56)}`,
+  twitch:`<path d="M30 48C40 36 110 36 160 48C110 60 40 62 30 48Z" fill="${c}"/><path d="M30 50L8 58L28 44Z" fill="#dde2e0" opacity=".8"/><circle cx="44" cy="46" r="4" fill="#111"/>${treble(80,56)}${treble(132,54)}`,
+  crank:`<path d="M34 50C40 26 120 28 150 48C120 70 40 72 34 50Z" fill="${c}"/><path d="M36 54L8 68L32 44Z" fill="#dde2e0" opacity=".8"/><circle cx="50" cy="44" r="4.5" fill="#111"/>${treble(80,64)}${treble(130,58)}`,
+  swim:`<path d="M16 50C30 30 70 28 92 42L104 36L116 50L104 64L92 58C70 72 30 70 16 50Z" fill="${c}"/><path d="M116 50L132 34L128 50L132 66Z" fill="${c}"/><path d="M60 34v32M92 42v16" stroke="${d}" stroke-width="2"/><circle cx="32" cy="46" r="4" fill="#111"/>`,
+  spinnerbait:`<path d="M20 60L80 26L150 30" stroke="#c9ccc8" stroke-width="3" fill="none"/><ellipse cx="150" cy="30" rx="16" ry="8" fill="#e8d070"/><circle cx="20" cy="60" r="10" fill="${c}"/><path d="M26 60C50 56 70 70 100 74" stroke="${c}" stroke-width="10" stroke-linecap="round"/>`,
+  chatter:`<path d="M22 46L40 38L44 58Z" fill="#c9ccc8"/><circle cx="50" cy="50" r="10" fill="${c}"/><path d="M56 50C90 46 120 56 160 62" stroke="${c}" stroke-width="10" stroke-linecap="round"/>`,
+  spinner:`<path d="M12 50H170" stroke="#c9ccc8" stroke-width="2.5"/><ellipse cx="56" cy="40" rx="24" ry="12" fill="#e8d070" transform="rotate(-18 56 40)"/><path d="M80 44h50a6 6 0 0 1 0 12h-50z" fill="${c}"/>${treble(150,50)}`,
+  spoon:`<path d="M20 50C30 30 120 28 150 46C120 70 30 70 20 50Z" fill="#e0d070"/><path d="M40 46C70 38 110 40 140 48" stroke="#fff" stroke-width="5" opacity=".6"/>${treble(158,48)}`,
+  top:`<path d="M20 52C24 38 120 34 150 48C120 64 24 66 20 52Z" fill="${c}"/><path d="M20 52h0C14 42 18 36 26 40Z" fill="#dde2e0"/><path d="M10 74q20-8 40 0t40 0t40 0t40 0" stroke="#9cc8a8" stroke-width="3" fill="none"/>${treble(80,58)}`,
+  jig:`<circle cx="40" cy="44" r="16" fill="#c9ccc8"/><path d="M52 46C90 40 130 48 170 44M52 50C90 52 130 58 168 62" stroke="${c}" stroke-width="10" stroke-linecap="round"/><path d="M40 44C40 74 70 78 74 60" stroke="#9aa09c" stroke-width="3" fill="none"/>`,
+  ds:`<path d="M20 50C60 40 120 44 170 50C120 56 60 60 20 50Z" fill="${c}"/><path d="M50 20v60M50 80c0 8 8 8 8 0" stroke="#c9ccc8" stroke-width="2.5" fill="none"/><ellipse cx="50" cy="88" rx="6" ry="8" fill="#9aa09c"/>`,
+  creature:`<path d="M30 50C40 36 90 36 120 46C90 60 40 64 30 50Z" fill="${c}"/><path d="M118 44L160 28M118 52L162 70M80 40L100 22M80 58L100 76" stroke="${c}" stroke-width="7" stroke-linecap="round"/>`,
+  natural:`<path d="M20 60C40 30 60 80 80 50S120 30 140 52S170 70 176 46" stroke="#c46a6a" stroke-width="12" fill="none" stroke-linecap="round"/>`,
+  boilie:`<circle cx="70" cy="50" r="26" fill="#d8b070"/><circle cx="120" cy="52" r="20" fill="#e0c060"/><circle cx="62" cy="42" r="6" fill="#fff" opacity=".35"/>`,
+  fly:`<path d="M40 50L130 50" stroke="#2a2a2a" stroke-width="8"/><path d="M50 46C80 20 130 22 160 34C130 40 90 44 54 50Z" fill="#9a7a4a"/><path d="M40 50C40 80 70 80 70 64" stroke="#c9ccc8" stroke-width="3" fill="none"/>`,
+  other:`<path d="M20 50C30 32 110 32 150 46C110 64 30 68 20 50Z" fill="${c}"/><circle cx="36" cy="46" r="4" fill="#111"/>${treble(110,58)}`
+ }[k];
+ if(k==="dead")return fishArt("Rotauge");
+ return `<svg viewBox="0 0 180 100" aria-hidden="true">${body||""}</svg>`;
+}
+const gearThumb=x=>{const ph=photoRefs(x)[0];return ph?pimg(ph.pid,"",'loading="lazy"'):x.cat==="bait"?lureSvg(x.sub):""};
+function gearStats(x){const cs=catches().filter(c=>String(c[x.cat]||"").trim()===x.name);const b=[...cs].sort((a,b)=>(+b.lengthCm||0)-(+a.lengthCm||0))[0];return cs.length?pl(cs.length,"Fang","Fänge")+(b&&b.lengthCm?` · bester ${esc(b.species)} ${fmtL(b.lengthCm)}`:""):"noch kein Fang"}
 function gearView(){
- const total=gearDocs().length;
- const sec=([cat,label,ph])=>{const g=gearDocs(cat);
-  const rows=g.map(x=>{const cs=catches().filter(c=>String(c[cat]||"").trim()===x.name);const b=[...cs].sort((a,b)=>(+b.lengthCm||0)-(+a.lengthCm||0))[0];
-   return `<button class="row2 gr" data-gear="${esc(x.id)}"><span><b>${esc(x.name)}</b>${x.notes?`<small>${esc(x.notes)}</small>`:""}</span><small>${cs.length?pl(cs.length,"Fang","Fänge")+(b&&b.lengthCm?` · bester ${esc(b.species)} ${fmtL(b.lengthCm)}`:""):"noch kein Fang"}</small></button>`}).join("");
-  return `<div class="panel"><div class="ph2"><h2>${label}</h2><button class="btn sm" data-gearnew="${cat}">${ic.plus||"+"} Neu</button></div>${rows?`<div class="rows2">${rows}</div>`:`<p class="hint">Noch nichts angelegt. ${ph}</p>`}</div>`};
+ const total=gearDocs().filter(x=>GEARCATS.some(c=>c[0]===x.cat)).length;
+ const sec=([cat,label,ph])=>{const g=gearDocs(cat);if(!g.length&&!ph)return"";
+  const rows=g.map(x=>{const sub=cat==="rod"?[x.reel,x.line].filter(Boolean).map(esc).join(" · "):esc(x.notes||"");
+   return `<button class="row2 gr" data-gear="${esc(x.id)}"><span><b>${esc(x.name)}</b>${sub?`<small>${sub}</small>`:""}</span><small>${gearStats(x)}</small></button>`}).join("");
+  return `<div class="panel"><div class="ph2"><h2>${label}</h2>${ph?`<button class="btn sm" data-gearnew="${cat}">+ Neu</button>`:""}</div>${rows?`<div class="rows2">${rows}</div>`:`<p class="hint">Noch nichts angelegt. ${ph}</p>`}</div>`};
+ const baits=gearDocs("bait"),subs=BAITSUBS.filter(([k])=>baits.some(b=>(b.sub||"other")===k));
+ if(gearSub&&!subs.some(x=>x[0]===gearSub))gearSub="";
+ const shown=baits.filter(b=>!gearSub||(b.sub||"other")===gearSub);
+ const baitPanel=`<div class="panel w"><div class="ph2"><h2>Köder</h2><button class="btn sm" data-gearnew="bait">+ Neu</button></div>
+  ${subs.length>1?`<div class="chips" style="margin-bottom:12px"><button class="chip" aria-pressed="${!gearSub}" data-gsub="">Alle (${baits.length})</button>${subs.map(([k,l])=>`<button class="chip" aria-pressed="${gearSub===k}" data-gsub="${k}">${l} (${baits.filter(b=>(b.sub||"other")===k).length})</button>`).join("")}</div>`:""}
+  ${shown.length?`<div class="baits">${shown.map(x=>`<button class="bait" data-gear="${esc(x.id)}"><span class="bpic">${gearThumb(x)}</span><span class="btx"><b>${esc(x.name)}</b><small>${esc(subName(x.sub)||"Ohne Kategorie")}</small><small>${gearStats(x)}</small></span></button>`).join("")}</div>`:'<p class="hint">Noch keine Köder angelegt. Mit Foto erkennst du sie später auf einen Blick.</p>'}</div>`;
  const missing=GEARCATS.reduce((n,[cat])=>n+uniq(cat).filter(v=>!gearDocs(cat).some(x=>x.name===v)).length,0);
- return slimBand("Equipment",total?pl(total,"Teil","Teile")+" in deiner Ausrüstung":"Köder, Ruten, Rollen und mehr",missing?`<button class="bandbtn" data-act="gearimport">${missing} aus deinen Fängen übernehmen</button>`:"")+`<div class="wrap"><p class="note">Was du hier anlegst, kannst du beim Eintragen eines Fangs mit einem Tipp auswählen. Zu jedem Teil siehst du, wie viele Fänge du damit hattest.</p><div class="sgrid gearg">${GEARCATS.map(sec).join("")}</div></div>`;
+ return slimBand("Equipment",total?pl(total,"Teil","Teile")+" in deiner Ausrüstung":"Köder, Ruten, Montagen und Vorfächer",missing?`<button class="bandbtn" data-act="gearimport">${missing} aus deinen Fängen übernehmen</button>`:"")+`<div class="wrap"><p class="note">Was du hier anlegst, wählst du beim Eintragen eines Fangs mit einem Tipp aus. Eine Rute speicherst du zusammen mit Rolle und Schnur, so wie du sie fischst.</p><div class="sgrid gearg">${baitPanel}${GEARCATS.slice(1).map(sec).join("")}${OLDCATS.map(sec).join("")}</div></div>`;
 }
 function openGear(id,cat){
  const d=items.find(x=>x.id===id);const e=d?{...d}:{id:uid("g_"),kind:"gear",cat:cat||"bait",name:""};editing=e;
+ const ph=photoRefs(e)[0];gearPh=ph?{pid:ph.pid}:null;
+ const cats=OLDCATS.some(c=>c[0]===e.cat)?[...GEARCATS,...OLDCATS.filter(c=>c[0]===e.cat)]:GEARCATS;
  openSheet(d?"Equipment bearbeiten":"Equipment hinzufügen",`<form id="gearf" class="fgrid" novalidate>
- <div class="f w"><label for="q-cat">Kategorie</label><select id="q-cat">${GEARCATS.map(([k,l])=>`<option value="${k}"${e.cat===k?" selected":""}>${l}</option>`).join("")}</select></div>
+ <div class="f w"><label for="q-cat">Kategorie</label><select id="q-cat">${cats.map(([k,l])=>`<option value="${k}"${e.cat===k?" selected":""}>${l}</option>`).join("")}</select></div>
  ${fld("q-name","Bezeichnung",e.name,{w:1,ph:(GEARCATS.find(x=>x[0]===e.cat)||GEARCATS[0])[2]})}
+ <div class="f w" data-only="bait"><label for="q-sub">Köderart</label><select id="q-sub"><option value="">–</option>${BAITSUBS.map(([k,l])=>`<option value="${k}"${e.sub===k?" selected":""}>${l}</option>`).join("")}</select></div>
+ <div class="f w" data-only="bait"><span class="lb">Foto</span><div class="thumbs" id="qthumb"></div></div>
+ <div class="w" data-only="rod"><div class="fgrid">${fld("q-reel","Rolle",e.reel,{ph:"z. B. Stationärrolle 3000"})}${fld("q-line","Schnur",e.line,{ph:"z. B. Geflecht 0,12 mm"})}</div></div>
  <div class="f w"><label for="q-no">Details</label><textarea id="q-no" placeholder="Farbe, Gewicht, Länge, Hersteller …">${esc(e.notes)}</textarea></div>
  ${d?'<p class="note w" style="margin:0">Wenn du den Namen änderst, werden deine bisherigen Fänge mit diesem Teil automatisch angepasst.</p>':""}
  <p class="err f w" id="qerr" hidden></p><div id="cfm" class="w"></div></form>`,
  `${d?`<button class="btn dng" data-del="${esc(e.id)}">Löschen</button>`:`<button class="btn" data-close>Abbrechen</button>`}<button class="btn pri" form="gearf" type="submit">Speichern</button>`);
+ gearCatUi();drawGearThumb();
 }
+function gearCatUi(){const c=$("#q-cat")?.value;document.querySelectorAll("#gearf [data-only]").forEach(el=>el.hidden=el.dataset.only!==c);const n=$("#q-name");if(n)n.placeholder=(GEARCATS.find(x=>x[0]===c)||GEARCATS[0])[2]}
+function drawGearThumb(){const t=$("#qthumb");if(!t)return;t.innerHTML=gearPh?`<div>${gearPh.url?`<img src="${esc(gearPh.url)}" alt="">`:pimg(gearPh.pid)}<button type="button" data-act="gearphrm" aria-label="Foto entfernen">${ic.x}</button></div>`:`<label class="addph">${ic.cam}<span>Foto</span><input id="q-ph" type="file" accept="image/*"></label>`}
 async function submitGear(ev){
  ev.preventDefault();const name=$("#q-name").value.trim(),cat=$("#q-cat").value,err=$("#qerr");
  if(!name){err.textContent="Bitte gib eine Bezeichnung an.";err.hidden=false;return}
  if(gearDocs(cat).some(x=>x.name===name&&x.id!==editing.id)){err.textContent="Das gibt es in dieser Kategorie schon.";err.hidden=false;return}
- const old=items.find(x=>x.id===editing.id);
- await saveDoc({...editing,cat,name,notes:$("#q-no").value.trim()});
+ const old=items.find(x=>x.id===editing.id),g={...editing,cat,name,notes:$("#q-no").value.trim()};
+ if(cat==="bait"){g.sub=$("#q-sub").value||undefined;
+  const oldPh=photoRefs(editing)[0];let refs=[];
+  if(gearPh?.file){const b=await shrink(gearPh.file,1000,.84);refs=[{pid:await addPhoto(b)}];URL.revokeObjectURL(gearPh.url)}else if(gearPh?.pid)refs=[{pid:gearPh.pid}];
+  if(oldPh&&!refs.some(r=>r.pid===oldPh.pid))await removePhoto(oldPh.pid);
+  g.photos=refs}
+ if(cat==="rod"){g.reel=$("#q-reel").value.trim()||undefined;g.line=$("#q-line").value.trim()||undefined}
+ await saveDoc(g);
  if(old&&old.name!==name&&old.cat===cat)for(const c of catches().filter(c=>c[cat]===old.name))await saveDoc({...c,[cat]:name});
- closeSheet();toast("Gespeichert");
+ gearPh=null;closeSheet();toast("Gespeichert");
 }
 async function gearImport(){
- let n=0;for(const [cat] of GEARCATS)for(const v of uniq(cat))if(!gearDocs(cat).some(x=>x.name===v)){const demo=catches().filter(c=>c[cat]===v).every(c=>c.demo);await saveDoc({id:uid("g_"),kind:"gear",cat,name:v,...(demo?{demo:true}:{})});n++}
+ let n=0;for(const [cat] of GEARCATS)for(const v of uniq(cat))if(!gearDocs(cat).some(x=>x.name===v)){const demo=catches().filter(c=>c[cat]===v).every(c=>c.demo);await saveDoc({id:uid("g_"),kind:"gear",cat,name:v,...(cat==="bait"&&guessSub(v)?{sub:guessSub(v)}:{}),...(demo?{demo:true}:{})});n++}
  toast(n?pl(n,"Teil","Teile")+" übernommen":"Schon alles übernommen");
 }
-function gearChips(cat,id){const g=gearDocs(cat);return g.length?`<div class="qs gq" data-for="${id}">${g.map(x=>`<button type="button" data-gq="${id}|${esc(x.name)}">${esc(x.name)}</button>`).join("")}</div>`:""}
+function gearChips(cat,id){const g=gearDocs(cat);if(!g.length)return"";
+ const list=cat==="bait"?[...g].sort((a,b)=>BAITSUBS.findIndex(x=>x[0]===(a.sub||"other"))-BAITSUBS.findIndex(x=>x[0]===(b.sub||"other"))||a.name.localeCompare(b.name,"de")):g;
+ return `<div class="qs gq${cat==="bait"?" gqb":""}" data-for="${id}">${list.map(x=>`<button type="button" data-gq="${id}|${esc(x.name)}">${cat==="bait"?`<span class="gt">${gearThumb(x)}</span>`:""}<span>${esc(x.name)}${cat==="bait"&&x.sub?`<small>${esc(subName(x.sub))}</small>`:cat==="rod"&&(x.reel||x.line)?`<small>${[x.reel,x.line].filter(Boolean).map(esc).join(" · ")}</small>`:""}</span></button>`).join("")}</div>`}
 function markGq(id){const el=$("#"+id),box=document.querySelector(`.gq[data-for="${id}"]`);if(!el||!box)return;box.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.gq.slice(id.length+1)===el.value.trim()))}
 function favPanel(){
  const b=bests();
@@ -698,8 +741,8 @@ function openForm(c){
  <div class="w">${fld("f-bait","Köder",e.bait,{list:"dl-bait",ph:"z. B. Gummifisch 12 cm"})}${gearChips("bait","f-bait")}</div>
  <div class="f"><label for="f-me">Methode</label><select id="f-me">${opts(METHODS,e.method)}</select></div>
  ${fld("f-depth","Tiefe",e.depth,{type:"number",im:"decimal",step:"0.1",unit:"m",ph:"–"})}
- <details class="grp" id="grp-gear"${e.rig||e.rod||e.reel||e.line||e.hook?" open":""}><summary>Ausrüstung</summary><div class="fgrid">
- ${[["rod","f-rod","Rute","z. B. Spinnrute 2,70 m"],["reel","f-reel","Rolle","z. B. Stationärrolle 3000"],["line","f-line","Schnur","z. B. Geflecht 0,12 mm"],["rig","f-rig","Montage","z. B. Texas-Rig"],["hook","f-hook","Haken / Vorfach","z. B. Stahlvorfach"]].map(([k,id,l,ph])=>`<div class="w">${fld(id,l,e[k],{list:"dl-"+k,ph})}${gearChips(k,id)}</div>`).join("")}
+ <details class="grp" id="grp-gear"${e.rig||e.rod||e.hook?" open":""}><summary>Ausrüstung</summary><div class="fgrid">
+ ${[["rod","f-rod","Rute (mit Rolle & Schnur)","z. B. Hechtrute 2,70 m"],["rig","f-rig","Montage","z. B. Texas-Rig"],["hook","f-hook","Haken / Vorfach","z. B. Stahlvorfach"]].map(([k,id,l,ph])=>`<div class="w">${fld(id,l,e[k],{list:"dl-"+k,ph})}${gearChips(k,id)}</div>`).join("")}
  <p class="hint w" style="margin:0">Ausrüstung verwalten unter <button type="button" class="linkbtn" data-v="gear">Equipment</button>.</p></div></details>
  <details class="grp" id="grp-wx"${e.weather||has(e.pressure)?" open":""}><summary>Wetter &amp; Wasser <small id="wxsum">${e.weatherAuto?"automatisch":""}</small></summary><div class="fgrid">
  <div class="f"><label for="f-wx">Wetter</label><select id="f-wx">${opts(WEATHER,e.weather)}</select></div>
@@ -713,10 +756,10 @@ function openForm(c){
  <div class="f w"><label for="f-no">Notizen</label><textarea id="f-no" placeholder="Drill, Stelle, Besonderheiten …">${esc(e.notes)}</textarea></div>
  <datalist id="dl-sp">${[...new Set([...uniq("species"),...SPECIES])].map(s=>`<option value="${esc(s)}">`).join("")}</datalist>
  <datalist id="dl-spot">${spotNames().map(s=>`<option value="${esc(s)}">`).join("")}</datalist>
- ${["bait","rig","rod","reel","line","hook"].map(k=>`<datalist id="dl-${k}">${[...new Set([...gearDocs(k).map(x=>x.name),...uniq(k)])].map(s=>`<option value="${esc(s)}">`).join("")}</datalist>`).join("")}
+ ${["bait","rig","rod","hook"].map(k=>`<datalist id="dl-${k}">${[...new Set([...gearDocs(k).map(x=>x.name),...uniq(k)])].map(s=>`<option value="${esc(s)}">`).join("")}</datalist>`).join("")}
  <p class="err f w" id="ferr" hidden></p></form>`;
  openSheet(c?"Fang bearbeiten":"Neuer Fang",body,`<button class="btn" data-close>Abbrechen</button><button class="btn pri" id="saveBtn" form="cf" type="submit">Speichern</button>`);
- drawThumbs();updateWarn();["f-bait","f-rod","f-reel","f-line","f-rig","f-hook"].forEach(markGq);
+ drawThumbs();updateWarn();["f-bait","f-rod","f-rig","f-hook"].forEach(markGq);
  if(!c&&lsGet("fb.autogeo","1")==="1")autoGeoWeather();
 }
 let formMap=null;
@@ -763,9 +806,9 @@ function updateWarn(){const b=$("#fwarn");if(!b)return;const w=$("#f-cr").checke
 function quickFill(){
  const l=sortedCatches()[0];if(!l)return;
  const set=(id,v)=>{const el=$(id);if(el&&has(v))el.value=v};
- set("#f-spot",l.spot);set("#f-bait",l.bait);set("#f-me",l.method);set("#f-rig",l.rig);set("#f-rod",l.rod);set("#f-reel",l.reel);set("#f-line",l.line);set("#f-hook",l.hook);set("#f-depth",l.depth);
+ set("#f-spot",l.spot);set("#f-bait",l.bait);set("#f-me",l.method);set("#f-rig",l.rig);set("#f-rod",l.rod);set("#f-hook",l.hook);set("#f-depth",l.depth);
  if(dayKey(l.at)===dayKey(nowLocal())&&!$("#f-pr").value){set("#f-wx",l.weather);set("#f-air",l.airTemp);set("#f-pr",l.pressure);set("#f-wtmp",l.waterTemp);set("#f-wind",l.wind);set("#f-wd",l.windDir)}
- if(l.rig||l.rod||l.reel)$("#grp-gear").open=true;["f-bait","f-rod","f-reel","f-line","f-rig","f-hook"].forEach(markGq);
+ if(l.rig||l.rod)$("#grp-gear").open=true;["f-bait","f-rod","f-rig","f-hook"].forEach(markGq);
  toast("Vom letzten Fang übernommen");
 }
 async function submitForm(ev){
@@ -775,7 +818,7 @@ async function submitForm(ev){
  const btn=$("#saveBtn");btn.disabled=true;btn.textContent="Speichern …";
  try{
   const wt=n("#f-wt");
-  const c={...editing,kind:"catch",species:v("#f-sp"),lengthCm:n("#f-len")>0?n("#f-len"):undefined,weightG:wt>0?Math.round(wt*1000):undefined,at:v("#f-at")||nowLocal(),spot:v("#f-spot"),bait:v("#f-bait"),method:v("#f-me"),depth:n("#f-depth"),rig:v("#f-rig"),rod:v("#f-rod"),reel:v("#f-reel"),line:v("#f-line"),hook:v("#f-hook"),weather:v("#f-wx"),airTemp:n("#f-air"),pressure:n("#f-pr"),waterTemp:n("#f-wtmp"),wind:n("#f-wind"),windDir:v("#f-wd"),released:$("#f-cr").checked,notes:$("#f-no").value.trim()};
+  const c={...editing,kind:"catch",species:v("#f-sp"),lengthCm:n("#f-len")>0?n("#f-len"):undefined,weightG:wt>0?Math.round(wt*1000):undefined,at:v("#f-at")||nowLocal(),spot:v("#f-spot"),bait:v("#f-bait"),method:v("#f-me"),depth:n("#f-depth"),rig:v("#f-rig"),rod:v("#f-rod"),hook:v("#f-hook"),weather:v("#f-wx"),airTemp:n("#f-air"),pressure:n("#f-pr"),waterTemp:n("#f-wtmp"),wind:n("#f-wind"),windDir:v("#f-wd"),released:$("#f-cr").checked,notes:$("#f-no").value.trim()};
   if(formGeo){c.lat=+formGeo.lat.toFixed(6);c.lon=+formGeo.lon.toFixed(6);if(formGeo.acc)c.acc=formGeo.acc;else delete c.acc}
   if(formGeo?.picked&&c.spot){const sd=spotDocs().find(x=>x.name===c.spot);if(!sd)await saveDoc({id:uid("p_"),kind:"spot",name:c.spot,lat:c.lat,lon:c.lon});else if(sd.lat==null)await saveDoc({...sd,lat:c.lat,lon:c.lon})}
   const old=photoRefs(editing),refs=[];
@@ -964,7 +1007,7 @@ function drawAll(){
  const sm=$("#spotmap");if(sm)drawSpotMap(sm);
 }
 document.addEventListener("click",async e=>{
- const t=e.target.closest("[data-v],[data-add],[data-open],[data-close],[data-edit],[data-del],[data-delok],[data-delno],[data-sp],[data-qs],[data-act],[data-lm],[data-sy],[data-ry],[data-lg],[data-lex],[data-session],[data-day],[data-spotedit],[data-focus],[data-delgoal],[data-sugg],[data-rmph],[data-lbgal],[data-lbc],[data-lbclose],[data-lbstep],[data-gear],[data-gearnew],[data-gq]");if(!t)return;
+ const t=e.target.closest("[data-v],[data-add],[data-open],[data-close],[data-edit],[data-del],[data-delok],[data-delno],[data-sp],[data-qs],[data-act],[data-lm],[data-sy],[data-ry],[data-lg],[data-lex],[data-session],[data-day],[data-spotedit],[data-focus],[data-delgoal],[data-sugg],[data-rmph],[data-lbgal],[data-lbc],[data-lbclose],[data-lbstep],[data-gear],[data-gearnew],[data-gq],[data-gsub]");if(!t)return;
  const d=t.dataset;
  try{
  if(d.v)setView(d.v);
@@ -979,6 +1022,7 @@ document.addEventListener("click",async e=>{
  else if(d.qs){$("#f-sp").value=d.qs;updateWarn()}
  else if(d.gq){const i=d.gq.indexOf("|"),id=d.gq.slice(0,i),el=$("#"+id);if(el){el.value=el.value.trim()===d.gq.slice(i+1)?"":d.gq.slice(i+1);markGq(id)}}
  else if(d.gear)openGear(d.gear);
+ else if("gsub" in d){gearSub=d.gsub;render()}
  else if(d.gearnew)openGear(null,d.gearnew);
  else if(d.lm){logMode=d.lm;render()}
  else if(d.sy){statYear=d.sy;render()}
@@ -1003,6 +1047,7 @@ document.addEventListener("click",async e=>{
   else if(a==="wx")doWeather(false);
   else if(a==="fmap")toggleFormMap();
   else if(a==="gearimport")await gearImport();
+  else if(a==="gearphrm"){if(gearPh?.url)URL.revokeObjectURL(gearPh.url);gearPh=null;drawGearThumb()}
   else if(a==="spotgeo"){try{const p=await getPos();$("#p-ll").value=`${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`;pickMap?.set(p.lat,p.lon)}catch(er){toast(er.message)}}
   else if(a==="account")openAccount();
   else if(a==="signup")doAuth("up");
@@ -1019,7 +1064,7 @@ document.addEventListener("input",e=>{
  const id=e.target.id;
  if(id==="q"||id==="lq"){if(id==="q")q=e.target.value;else lexQ=e.target.value;const pos=e.target.selectionStart;render();const n=$("#"+id);if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(x){}}}
  if(["f-sp","f-len","f-at"].includes(id))updateWarn();
- if(["f-bait","f-rod","f-reel","f-line","f-rig","f-hook"].includes(id))markGq(id);
+ if(["f-bait","f-rod","f-rig","f-hook"].includes(id))markGq(id);
 });
 document.addEventListener("change",async e=>{
  const id=e.target.id;
@@ -1028,6 +1073,9 @@ document.addEventListener("change",async e=>{
  if(id==="f-cr")updateWarn();
  if(id==="f-at"&&(formGeo||spotLoc($("#f-spot")?.value.trim()))&&editing?.weatherAuto)doWeather(true);
  if(id==="a-geo")lsSet("fb.autogeo",e.target.checked?"1":"0");
+ if(id==="q-ph"&&e.target.files[0]){const f=e.target.files[0];gearPh={file:f,url:URL.createObjectURL(f)};drawGearThumb()}
+ if(id==="q-cat")gearCatUi();
+ if(id==="q-name"&&$("#q-sub")&&!$("#q-sub").value&&!editing?.sub){const g=guessSub(e.target.value);if(g)$("#q-sub").value=g}
  if(id==="f-ph"){[...e.target.files].slice(0,6-formPhotos.length).forEach(f=>formPhotos.push({file:f,url:URL.createObjectURL(f)}));drawThumbs()}
  if(id==="importFile"&&e.target.files[0]){await importFile(e.target.files[0]);e.target.value=""}
 });

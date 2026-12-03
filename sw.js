@@ -1,6 +1,6 @@
 /* Fangbuch service worker: app shell offline, map tiles cached as you browse. */
-const V="fangbuch-v6";
-const SHELL=["./","./index.html","./styles.css","./app.js","./data.js","./config.js","./manifest.webmanifest","./icons/icon-192.png","./icons/icon-512.png","./icons/apple-touch-icon.png",
+const V="fangbuch-v7";
+const SHELL=["./","./index.html","./styles.css","./app.js","./data.js","./fish.js","./config.js","./manifest.webmanifest","./icons/icon-192.png","./icons/icon-512.png","./icons/apple-touch-icon.png",
  "./vendor/leaflet/leaflet.js","./vendor/leaflet/leaflet.css","./vendor/leaflet/images/marker-icon.png","./vendor/leaflet/images/marker-icon-2x.png","./vendor/leaflet/images/marker-shadow.png",
  "./vendor/supabase/supabase.js","./vendor/supabase/591.supabase.js"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(V).then(c=>Promise.all(SHELL.map(u=>c.add(new Request(u,{mode:u.startsWith("http")?"cors":"same-origin"})).catch(()=>{})))).then(()=>self.skipWaiting()))});
