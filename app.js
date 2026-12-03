@@ -723,7 +723,7 @@ const fld=(id,label,val,o={})=>`<div class="f${o.w?" w":""}"><label for="${id}">
 function openForm(c){
  const last=sortedCatches()[0];
  editing=c?{...c}:{id:uid("c_"),kind:"catch",at:nowLocal(),released:false,createdAt:new Date().toISOString()};
- formMap=null;formAtTouched=false;formPhotos=photoRefs(editing).map(r=>({pid:r.pid}));formGeo=editing.lat!=null?{lat:+editing.lat,lon:+editing.lon,acc:editing.acc}:null;
+ formMap=null;formAtTouched=false;formMetaDone=false;formPhotos=photoRefs(editing).map(r=>({pid:r.pid}));formGeo=editing.lat!=null?{lat:+editing.lat,lon:+editing.lon,acc:editing.acc}:null;
  const e=editing,recent=count(catches(),"species").map(x=>x[0]).slice(0,6);
  const quick=(recent.length?recent:["Hecht","Zander","Barsch","Karpfen","Bachforelle","Brasse"]).map(s=>`<button type="button" data-qs="${esc(s)}">${esc(s)}</button>`).join("");
  const body=`<form id="cf" class="fgrid" novalidate>
@@ -781,13 +781,23 @@ function geoText(){return formGeo?`<b>GPS:</b> ${formGeo.lat.toFixed(5)}, ${form
 /* ---------- photo metadata (EXIF in JPEG) ---------- */
 async function readExif(file){
  try{
-  const buf=await file.slice(0,262144).arrayBuffer(),v=new DataView(buf);
-  if(v.byteLength<4||v.getUint16(0)!==0xFFD8)return null;
-  let o=2;
-  while(o+4<v.byteLength){
-   const mk=v.getUint16(o),len=v.getUint16(o+2);
-   if(mk===0xFFE1&&v.getUint32(o+4)===0x45786966)return parseTiff(v,o+10);
-   if((mk&0xFF00)!==0xFF00||mk===0xFFDA)break;o+=2+len;
+  const head=await file.slice(0,262144).arrayBuffer(),v=new DataView(head);
+  if(v.byteLength>4&&v.getUint16(0)===0xFFD8){
+   let o=2;
+   while(o+4<v.byteLength){
+    const mk=v.getUint16(o),len=v.getUint16(o+2);
+    if(mk===0xFFE1&&v.getUint32(o+4)===0x45786966){const r=parseTiff(v,o+10);if(r)return r}
+    if((mk&0xFF00)!==0xFF00||mk===0xFFDA)break;o+=2+len;
+   }
+  }
+  // HEIC/HEIF, PNG, WebP or JPEGs with unusual layout: look for an embedded TIFF block anywhere in the file
+  const all=file.size<=40e6?await file.arrayBuffer():head,u=new Uint8Array(all),dv=new DataView(all);
+  for(let i=0;i<u.length-8;i++){
+   const ii=u[i]===0x49&&u[i+1]===0x49&&u[i+2]===0x2A&&u[i+3]===0,mm=u[i]===0x4D&&u[i+1]===0x4D&&u[i+2]===0&&u[i+3]===0x2A;
+   if(!ii&&!mm)continue;
+   const pre=i>=6&&u[i-6]===0x45&&u[i-5]===0x78&&u[i-4]===0x69&&u[i-3]===0x66;
+   if(!pre&&!/heic|heif|png|webp/i.test(file.type+file.name))continue;
+   try{const r=parseTiff(dv,i);if(r)return r}catch(e){}
   }
  }catch(e){}
  return null;
@@ -796,7 +806,7 @@ function parseTiff(v,t){
  const le=v.getUint16(t)===0x4949,u16=o=>v.getUint16(o,le),u32=o=>v.getUint32(o,le);
  const str=(o,n)=>{let s="";for(let i=0;i<n;i++){const c=v.getUint8(o+i);if(!c)break;s+=String.fromCharCode(c)}return s};
  const rat=o=>{const d=u32(o+4);return d?u32(o)/d:0};
- const ifd=off=>{const out={},n=u16(t+off);for(let i=0;i<n;i++){const e=t+off+2+i*12,tag=u16(e),type=u16(e+2),cnt=u32(e+4),vo=e+8,big=(type===2&&cnt>4)||(type===5)||(type===10);const at=big?t+u32(vo):vo;
+ const ifd=off=>{const out={};if(!off||t+off+2>v.byteLength)return out;const n=u16(t+off);if(n>500)return out;for(let i=0;i<n;i++){const e=t+off+2+i*12,tag=u16(e),type=u16(e+2),cnt=u32(e+4),vo=e+8,big=(type===2&&cnt>4)||(type===5)||(type===10);const at=big?t+u32(vo):vo;if(at+8>v.byteLength)continue;
    if(type===2)out[tag]=str(at,cnt);else if(type===3)out[tag]=u16(at);else if(type===4)out[tag]=u32(at);else if(type===5)out[tag]=Array.from({length:cnt},(_,j)=>rat(at+j*8))}return out};
  const r={},i0=ifd(u32(t+4));
  const ex=i0[0x8769]?ifd(i0[0x8769]):{},gps=i0[0x8825]?ifd(i0[0x8825]):{};
@@ -808,8 +818,11 @@ function parseTiff(v,t){
  return(r.at||r.lat!=null)?r:null;
 }
 let formAtTouched=false;
-async function photoMeta(file){
- const m=await readExif(file);if(!m||!$("#cf"))return;
+let formMetaDone=false;
+async function photoMeta(files){
+ if(formMetaDone)return;let m=null;for(const f of files){m=await readExif(f);if(m)break}
+ if(m)formMetaDone=true;if(!$("#cf"))return;
+ if(!m){const t=$("#geotxt");if(t&&!formGeo?.picked)t.innerHTML=`Dieses Foto enthält keine Aufnahmedaten (z. B. Screenshot oder per WhatsApp verschickt). ${formGeo?"Standort vom Handy übernommen.":"Markiere den Spot bei Bedarf auf der Karte."}`;return}
  const isNew=!items.some(x=>x.id===editing?.id),atEl=$("#f-at"),t=$("#geotxt"),done=[];
  const canAt=m.at&&atEl&&isNew&&!formAtTouched&&atEl.value!==m.at;
  const canLoc=m.lat!=null&&!(formGeo&&(formGeo.picked||formGeo.src==="photo"))&&(isNew||!formGeo);
@@ -1126,7 +1139,7 @@ document.addEventListener("change",async e=>{
  if(id==="q-ph"&&e.target.files[0]){const f=e.target.files[0];gearPh={file:f,url:URL.createObjectURL(f)};drawGearThumb()}
  if(id==="q-cat")gearCatUi();
  if(id==="q-name"&&$("#q-sub")&&!$("#q-sub").value&&!editing?.sub){const g=guessSub(e.target.value);if(g)$("#q-sub").value=g}
- if(id==="f-ph"){const fs=[...e.target.files].slice(0,6-formPhotos.length),first=!formPhotos.length;fs.forEach(f=>formPhotos.push({file:f,url:URL.createObjectURL(f)}));drawThumbs();if(first&&fs[0])photoMeta(fs[0])}
+ if(id==="f-ph"){const fs=[...e.target.files].slice(0,6-formPhotos.length);fs.forEach(f=>formPhotos.push({file:f,url:URL.createObjectURL(f)}));drawThumbs();if(fs.length)photoMeta(fs)}
  if(id==="importFile"&&e.target.files[0]){await importFile(e.target.files[0]);e.target.value=""}
 });
 document.addEventListener("keydown",e=>{
