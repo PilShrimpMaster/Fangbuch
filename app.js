@@ -260,7 +260,7 @@ function render(){
 function footer(){
  const where=session?"Synchronisiert mit deinem Konto.":cfg()?"Melde dich an, um zwischen Geräten zu synchronisieren.":"Auf diesem Gerät gespeichert.";
  const demo=items.some(c=>c.demo)?'<button class="btn sm" data-act="cleardemo">Beispieldaten entfernen</button>':"";
- return `<div class="wrap foot"><span>${where}</span><button class="btn sm" data-act="account">Konto & Sync</button><button class="btn sm" data-act="export">Export (CSV)</button><button class="btn sm" data-act="backup">Backup (JSON)</button><button class="btn sm" data-act="import">Backup laden</button>${demo}</div>`;
+ return `<div class="wrap foot"><span>${where}</span><button class="btn sm" data-act="account">Konto & Sync</button><button class="btn sm" data-act="export">Export (CSV)</button><button class="btn sm" data-act="backup">Backup (ohne Fotos)</button><button class="btn sm" data-act="backupfull">Backup mit Fotos</button><button class="btn sm" data-act="import">Backup laden</button>${demo}</div>`;
 }
 function slimBand(title,sub,side=""){return `<section class="band slim"><div class="wrap"><div><h1>${title}</h1><p class="sub">${sub}</p></div>${side?`<div class="side">${side}</div>`:""}</div></section>`}
 function emptyView(){
@@ -773,7 +773,7 @@ function openMore(){
  ${it("lexicon","Fischarten-Lexikon",LEX.length+" Arten aus Deutschland und Europa",'<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5"/>')}
  ${it("rules","Schonzeiten & Mindestmaße","Regeln mit Warnung beim Eintragen",'<path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/>')}
  <button data-act="account">${ic.cloud}<span>Konto & Sync<small>${session?"Angemeldet":"Zwischen iPhone und Desktop synchronisieren"}</small></span></button>
- </div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn sm" data-act="export">Export (CSV)</button><button class="btn sm" data-act="backup">Backup speichern</button><button class="btn sm" data-act="import">Backup laden</button>${items.some(c=>c.demo)?'<button class="btn sm" data-act="cleardemo">Beispieldaten entfernen</button>':""}</div>`);
+ </div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn sm" data-act="export">Export (CSV)</button><button class="btn sm" data-act="backup">Backup (ohne Fotos)</button><button class="btn sm" data-act="backupfull">Backup mit Fotos</button><button class="btn sm" data-act="import">Backup laden</button>${items.some(c=>c.demo)?'<button class="btn sm" data-act="cleardemo">Beispieldaten entfernen</button>':""}</div>`);
 }
 function acctState(){
  if(!cfg())return`<p class="note" style="margin-top:0"><b>Sync ist noch nicht eingerichtet.</b> Deine Daten liegen nur auf diesem Gerät.</p>`;
@@ -822,12 +822,20 @@ function exportCsv(){
  saveFile("fangbuch.csv","﻿"+[cols.map(c=>c[0]).join(";"),...sortedCatches().map(c=>cols.map(k=>cell(c[k[1]])).join(";"))].join("\n"),"text/csv");
 }
 function backup(){saveFile(`fangbuch-backup-${nowLocal().slice(0,10)}.json`,JSON.stringify({app:"fangbuch",v:3,items},null,1),"application/json")}
+const blobToData=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(b)});
+async function backupFull(){
+ toast("Backup mit Fotos wird erstellt …");
+ const out=[];for(const it of items){const c={...it};if(Array.isArray(it.photos)){c.photos=[];for(const p of it.photos){const b=await DB.get("photos",p.pid);c.photos.push(b?{pid:p.pid,data:await blobToData(b)}:{pid:p.pid})}}out.push(c)}
+ saveFile(`fangbuch-backup-mit-fotos-${nowLocal().slice(0,10)}.json`,JSON.stringify({app:"fangbuch",v:3,photos:true,items:out}),"application/json");
+}
 async function importFile(file){
  try{const j=JSON.parse(await file.text());const arr=Array.isArray(j)?j:(j.items||j.catches);if(!Array.isArray(arr))throw 0;let n=0;
   for(const r of arr){if(!r||typeof r!=="object"||(!r.kind&&!r.species))continue;
    const c={...r,id:typeof r.id==="string"&&/^[\w-]{1,60}$/.test(r.id)?r.id:uid("c_")};
    const ph=[];
-   for(const p of Array.isArray(r.photos)?r.photos:[]){if(p&&typeof p.pid==="string"&&/^[\w-]{1,60}$/.test(p.pid))ph.push({pid:p.pid});else if(p&&typeof p.data==="string"&&p.data.startsWith("data:image/")){const b=await (await fetch(p.data)).blob();ph.push({pid:await addPhoto(b)})}}
+   for(const p of Array.isArray(r.photos)?r.photos:[]){if(!p)continue;const okPid=typeof p.pid==="string"&&/^[\w-]{1,60}$/.test(p.pid);
+    if(typeof p.data==="string"&&p.data.startsWith("data:image/")){const b=await (await fetch(p.data)).blob();if(okPid){await DB.put("photos",p.pid,b);await metaListAdd("photoUp",p.pid);ph.push({pid:p.pid})}else ph.push({pid:await addPhoto(b)})}
+    else if(okPid)ph.push({pid:p.pid})}
    if(typeof r.photoData==="string"&&r.photoData.startsWith("data:image/")){const b=await (await fetch(r.photoData)).blob();ph.push({pid:await addPhoto(b)})}
    delete c.photoData;delete c.photoId;if(ph.length||c.photos)c.photos=ph;
    await saveDoc(c);n++}
@@ -882,7 +890,7 @@ document.addEventListener("click",async e=>{
  else if("lbclose" in d)document.querySelector(".lbox")?.remove();
  else if(d.lbstep)lbStep(+d.lbstep);
  else if(d.act){const a=d.act;
-  if(a==="demo")await loadDemo();else if(a==="cleardemo")await clearDemo();else if(a==="export")exportCsv();else if(a==="backup")backup();else if(a==="import")$("#importFile").click();
+  if(a==="demo")await loadDemo();else if(a==="cleardemo")await clearDemo();else if(a==="export")exportCsv();else if(a==="backup")backup();else if(a==="backupfull")await backupFull();else if(a==="import")$("#importFile").click();
   else if(a==="quickfill")quickFill();else if(a==="session")openSession();else if(a==="spot")openSpot("");else if(a==="goal")openGoal();
   else if(a==="geo"){const p=await doGeo(false);if(p)doWeather(true)}
   else if(a==="wx")doWeather(false);
