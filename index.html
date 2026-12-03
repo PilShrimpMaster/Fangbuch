@@ -23,8 +23,9 @@
 <div class="offline" id="offline" hidden>Offline: Einträge werden gespeichert und später synchronisiert.</div>
 <header class="top">
  <div class="wrap">
-  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="17" r="10" fill="#fff"/><path d="M6 17a10 10 0 0 1 20 0z" fill="#ff5a1f"/><rect x="15" y="2" width="2" height="7" rx="1" fill="#fff"/><path d="M6 17h20" stroke="#0e3a34" stroke-width="1.6"/></svg>Fangbuch</div>
+  <div class="brand"><span class="logo"></span>Fangbuch</div>
   <nav class="tabs" aria-label="Ansichten">
+   <button class="tab" data-v="home">Start</button>
    <button class="tab" data-v="log">Fänge</button>
    <button class="tab" data-v="stats">Statistik</button>
    <button class="tab" data-v="forecast">Prognose</button>
@@ -43,10 +44,10 @@
 <main id="app"><div class="loading">Fangbuch wird geladen …</div></main>
 
 <nav class="bnav" aria-label="Ansichten">
+ <button data-v="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/></svg>Start</button>
  <button data-v="log"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 5h16M4 12h16M4 19h10"/></svg>Fänge</button>
  <button data-v="stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20V11M12 20V4M19 20v-6"/></svg>Statistik</button>
  <button class="fab" data-add aria-label="Fang eintragen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
- <button data-v="forecast"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-6 4 4 4-7 5 9"/></svg>Prognose</button>
  <button data-v="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>Mehr</button>
 </nav>
 

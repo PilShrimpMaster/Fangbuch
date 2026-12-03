@@ -60,3 +60,21 @@ const DEFAULT_RULES={
  "Dorsch":{min:35},
  "Wolfsbarsch":{min:42}
 };
+
+/* The app's motif: a pike in side view, facing left. viewBox 0 0 600 200. */
+function pikeSvg(o={}){
+ const id="pk"+Math.random().toString(36).slice(2,7);
+ const body="M16 99C30 93 52 86 82 80C112 72 160 66 230 64C300 62 380 64 430 72C462 77 488 86 506 94L506 108C488 116 462 124 430 128C380 136 300 140 230 138C170 136 120 130 88 122C62 116 36 108 16 103Z";
+ let spots="",s=11;
+ for(let i=0;i<46;i++){s=s*16807%2147483647;const x=135+(s%340);s=s*16807%2147483647;const y=72+(s%36);s=s*16807%2147483647;const r=3+(s%4);
+  spots+=`<ellipse cx="${x}" cy="${y}" rx="${r+3}" ry="${r*.55}" transform="rotate(${(s%30)-15} ${x} ${y})"/>`}
+ const fin="#9a6b2a",finD="#5e3f16";
+ const fins=`<path d="M398 69C410 50 432 34 452 36C470 38 480 56 484 80L470 82Z" fill="${fin}"/><path d="M412 66L420 46M430 64L440 40M448 66L456 42M464 72L468 48" stroke="${finD}" stroke-width="2.4" opacity=".5"/>
+ <path d="M402 131C414 150 434 164 454 163C470 162 480 146 484 122L470 120Z" fill="${fin}"/><path d="M416 134L424 154M434 136L442 160M450 134L458 158M466 128L470 150" stroke="${finD}" stroke-width="2.4" opacity=".5"/>
+ <path d="M500 92C530 74 560 52 594 34C584 62 572 82 556 101C572 120 584 140 594 168C560 150 530 128 500 110Z" fill="${fin}"/><path d="M512 94L586 42M512 108L586 160M520 101L560 101" stroke="${finD}" stroke-width="2.4" opacity=".45"/>
+ <path d="M130 120C150 132 170 148 190 150C194 140 186 128 160 118Z" fill="${fin}" opacity=".95"/>
+ <path d="M282 136C296 148 314 160 330 160C334 150 322 140 304 134Z" fill="${fin}" opacity=".95"/>`;
+ return `<svg viewBox="0 0 600 200" ${o.cls?`class="${o.cls}"`:""} aria-hidden="true"><defs><clipPath id="${id}"><path d="${body}"/></clipPath><linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f4519"/><stop offset=".45" stop-color="#5c7a31"/><stop offset=".62" stop-color="#8fa24c"/><stop offset=".63" stop-color="#ece6bf"/><stop offset="1" stop-color="#f6f1d6"/></linearGradient></defs>
+ ${fins}<path d="${body}" fill="url(#${id}g)"/><g clip-path="url(#${id})"><g fill="#e3dc96" opacity=".85">${spots}</g><path d="M120 76C128 92 128 112 118 126" stroke="#2a3a14" stroke-width="3" fill="none" opacity=".55"/><path d="M0 70H600" stroke="#22330f" stroke-width="10" opacity=".25"/></g>
+ <path d="M18 101C40 103 62 104 86 102" stroke="#1d2a0c" stroke-width="2.6" fill="none" stroke-linecap="round"/><circle cx="84" cy="88" r="8.5" fill="#f1d36a"/><circle cx="85.5" cy="88" r="4.4" fill="#111"/><circle cx="83" cy="86" r="1.6" fill="#fff"/></svg>`;
+}

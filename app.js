@@ -85,7 +85,7 @@ const metaListRemove=(k,v)=>metaDo(async()=>{const a=await metaGet(k,[]);await D
 
 /* ================= state ================= */
 let items=[],ready=false;
-let view="log",q="",spFilter="",sort="date",logMode="list",statYear="all",reviewYear=null,evoSpecies="",lexQ="",lexGroup="";
+let view="home",q="",spFilter="",sort="date",logMode="list",statYear="all",reviewYear=null,evoSpecies="",lexQ="",lexGroup="";
 let editing=null,formPhotos=[],formGeo=null,fcData=null,fcLoading=false;
 const isCatch=x=>!x.kind||x.kind==="catch";
 const catches=()=>items.filter(isCatch);
@@ -237,15 +237,15 @@ function ruleWarn(species,len,at){
 }
 
 /* ================= views ================= */
-const VIEWS={log:"Fänge",stats:"Statistik",forecast:"Prognose",goals:"Erfolge",days:"Angeltage",spots:"Karte",review:"Rückblick",lexicon:"Lexikon",rules:"Regeln"};
+const VIEWS={home:"Start",log:"Fänge",stats:"Statistik",forecast:"Prognose",goals:"Erfolge",days:"Angeltage",spots:"Karte",review:"Rückblick",lexicon:"Lexikon",rules:"Regeln"};
 function setView(v){
  if(v==="more"){openMore();return}
- if(!VIEWS[v])v="log";
+ if(!VIEWS[v])v="home";
  closeSheet(true);view=v;markNav();
  try{history.replaceState(null,"","#"+v)}catch(e){}
  render();scrollTo({top:0});
 }
-function markNav(){document.querySelectorAll("[data-v]").forEach(b=>b.setAttribute("aria-current",b.dataset.v===view||(b.dataset.v==="more"&&!["log","stats","forecast"].includes(view))))}
+function markNav(){document.querySelectorAll("[data-v]").forEach(b=>b.setAttribute("aria-current",b.dataset.v===view||(b.dataset.v==="more"&&!["home","log","stats"].includes(view))))}
 let maps=[];
 function render(){
  const app=$("#app");if(!app)return;
@@ -253,7 +253,7 @@ function render(){
  if(!ready){app.innerHTML='<div class="loading">Fangbuch wird geladen …</div>';return}
  const empty=!catches().length&&!sessions().length;
  if(empty&&["log","stats","goals","days","review"].includes(view)){app.innerHTML=emptyView();return}
- const fn={log:logView,stats:statsView,forecast:forecastView,goals:goalsView,days:daysView,spots:spotsView,review:reviewView,lexicon:lexView,rules:rulesView}[view];
+ const fn={home:homeView,log:logView,stats:statsView,forecast:forecastView,goals:goalsView,days:daysView,spots:spotsView,review:reviewView,lexicon:lexView,rules:rulesView}[view];
  app.innerHTML=fn()+footer();
  drawAll();
 }
@@ -266,6 +266,44 @@ function slimBand(title,sub,side=""){return `<section class="band slim"><div cla
 function emptyView(){
  return `<section class="wrap empty"><div><h2>Dein Fangbuch ist noch leer.</h2><p>Trag deinen ersten Fang mit Art, Länge, Gewicht, Fotos, Standort und Wetter ein. Ab dem ersten Eintrag siehst du hier Saison, Rekorde, Beißzeiten und deine Prognose.</p><div class="btns"><button class="btn pri" data-add>Ersten Fang eintragen</button><button class="btn" data-act="demo">Mit Beispieldaten ausprobieren</button><button class="btn" data-act="account">Anmelden & synchronisieren</button></div></div>
  <svg viewBox="0 0 400 260" aria-hidden="true"><defs><linearGradient id="wg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#145247"/><stop offset="1" stop-color="#0e3a34"/></linearGradient></defs><rect x="0" y="110" width="400" height="150" rx="18" fill="url(#wg)"/><path d="M0 118q25-10 50 0t50 0 50 0 50 0 50 0 50 0 50 0 50 0" stroke="#9cc8a8" stroke-width="3" fill="none"/><path d="M200 10v86" stroke="currentColor" stroke-width="1.5" opacity=".5"/><circle cx="200" cy="112" r="20" fill="#fff"/><path d="M180 112a20 20 0 0 1 40 0z" fill="#ff5a1f"/><rect x="198" y="80" width="4" height="14" rx="2" fill="#ff5a1f"/><path d="M200 132v58" stroke="#9cc8a8" stroke-width="1.2" stroke-dasharray="3 4"/><path d="M200 190v14a8 8 0 0 1-16 0" stroke="#e8f0ec" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M250 200c14-16 40-18 58-4l14-10-4 14 4 14-14-10c-18 14-44 12-58-4z" fill="#9cc8a8"/><path d="M60 170c9-10 26-12 38-3l9-6-3 9 3 9-9-6c-12 9-29 7-38-3z" fill="#9cc8a8" opacity=".5"/><path d="M20 260c10-40 6-70 14-100M34 260c4-30 14-50 12-80M360 260c-6-30-2-60-10-90M374 260c0-30 8-50 6-70" stroke="#9cc8a8" stroke-width="3" fill="none" stroke-linecap="round" opacity=".7"/></svg></section>`;
+}
+
+/* ---------- home ---------- */
+function bestWindow(v){const best=v.reduce((a,x,i)=>x>v[a]?i:a,0),nb=best+1<24&&(best===0||v[best+1]>=v[best-1])?best+1:best-1;return[Math.min(best,nb),Math.max(best,nb)+1]}
+function greet(){const h=new Date().getHours();return h<5?"Gute Nacht":h<11?"Guten Morgen":h<17?"Petri Heil":h<22?"Guten Abend":"Gute Nacht"}
+const inClosed=(r,md)=>r.from&&r.to&&(r.from<=r.to?md>=r.from&&md<=r.to:md>=r.from||md<=r.to);
+function heroBand(sub,actions){
+ return `<section class="hero"><div class="wrap"><div class="htxt"><h1>${greet()}!</h1><p class="sub">${sub}</p><div class="hbtns">${actions}</div></div><div class="pikewrap">${pikeSvg({cls:"pike"})}</div></div><svg class="waves" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 22q50-14 100 0t100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0V40H0Z" fill="var(--bg)"/></svg></section>`;
+}
+function homeView(){
+ const yr=new Date().getFullYear(),cs=catches(),ty=cs.filter(c=>yearOf(c.at)===yr);
+ const acts=`<button class="btn pri" data-add>Fang eintragen</button><button class="bandbtn" data-act="session">Angeltag ohne Fang</button>`;
+ if(!cs.length&&!sessions().length)return heroBand("Willkommen in deinem Fangbuch. Trag deinen ersten Fang ein oder schau dir die App mit Beispieldaten an.",acts+`<button class="bandbtn" data-act="demo">Beispieldaten</button>`)+`<div class="wrap sgrid">${todayPanel()}<div class="panel"><h2>So geht's los</h2><p class="hint">Fischart wählen, Länge eintragen, fertig. Standort, Wetter und Mondphase übernimmt die App automatisch, Fotos sind optional.</p><p class="hint">Unter „Mehr“ findest du Karte, Angeltage, Lexikon und die Schonzeiten.</p></div></div>`;
+ if(!fcData&&!fcLoading&&navigator.onLine){fcLoading=true;getForecast().then(c=>{fcData=c;fcLoading=false;if(view==="home"||view==="forecast")render()})}
+ const days=fishingDays().filter(d=>d.date.startsWith(String(yr))),blank=days.filter(d=>!d.catches.length).length,lens=ty.map(c=>+c.lengthCm).filter(Boolean);
+ const best=[...ty].filter(c=>c.lengthCm).sort((a,b)=>b.lengthCm-a.lengthCm)[0];
+ const sub=`Saison ${yr}: ${pl(ty.length,"Fang","Fänge")} an ${pl(days.length,"Angeltag","Angeltagen")}${best?`. Größter: ${esc(best.species)} mit ${fmtL(best.lengthCm)}`:""}.`;
+ const last=sortedCatches().slice(0,4).map(c=>{const ph=photoRefs(c)[0];return `<button class="mini" data-open="${esc(c.id)}"><span class="mth">${ph?pimg(ph.pid,"",'loading="lazy"'):fishSvg(c.species)}</span><span><b>${esc(c.species)}</b><small>${fmtD(c.at)}${c.spot?" · "+esc(c.spot):""}</small></span><em>${c.lengthCm?fmtL(c.lengthCm):""}</em></button>`}).join("");
+ const pbs=Object.values(bests()).filter(c=>c.lengthCm).sort((a,b)=>b.lengthCm-a.lengthCm).slice(0,5);
+ const gl=goalsList().filter(g=>(+g.year||yr)===yr).slice(0,3);
+ const nextB=badges().filter(b=>!b[2]&&b[5])[0];
+ const md=nowLocal().slice(5,10),r=rules();
+ const closed=Object.entries(r).filter(([,x])=>inClosed(x,md)&&!(x.from==="01-01"&&x.to==="12-31")).map(([k,x])=>`<div class="row2"><span><b>${esc(k)}</b></span><small>bis ${ddmm(x.to)}</small></div>`);
+ const soon=Object.entries(r).filter(([,x])=>{if(!x.from||inClosed(x,md))return false;const f=new Date(yr+"-"+x.from+"T12:00");if(f<new Date())f.setFullYear(yr+1);return (f-new Date())/864e5<=30}).map(([k,x])=>`<div class="row2"><span>${esc(k)}</span><small>ab ${ddmm(x.from)}</small></div>`);
+ return heroBand(sub,acts)+`<div class="wrap"><div class="sgrid">
+ <div class="panel w"><div class="big"><div><b>${ty.length}</b><span>Fänge ${yr}</span></div><div><b>${new Set(ty.map(c=>c.species)).size}</b><span>Arten ${yr}</span></div><div><b>${days.length}</b><span>Angeltage</span></div><div><b>${days.length?Math.round((days.length-blank)/days.length*100):0} %</b><span>Tage mit Fang</span></div><div><b>${lens.length?Math.round(lens.reduce((a,b)=>a+b,0)/lens.length)+" cm":"–"}</b><span>Ø Länge</span></div></div></div>
+ ${todayPanel()}
+ <div class="panel"><div class="ph2"><h2>Letzte Fänge</h2><button class="btn sm" data-v="log">Alle Fänge</button></div><div class="minis">${last||'<p class="hint">Noch keine Fänge.</p>'}</div></div>
+ <div class="panel t"><div class="ph2"><h2>Rekorde</h2><button class="btn sm" data-v="goals">Erfolge</button></div><div class="rows2">${pbs.map(c=>`<button class="row2" data-open="${esc(c.id)}"><span><b>${esc(c.species)}</b></span><small>${fmtL(c.lengthCm)}</small></button>`).join("")||'<p class="hint">Trag Längen ein, dann siehst du hier deine Bestwerte.</p>'}</div></div>
+ <div class="panel t"><div class="ph2"><h2>Saisonziele</h2><button class="btn sm" data-act="goal">Ziel</button></div>${gl.length?gl.map(g=>{const p=goalProgress(g),pc=Math.min(100,p/(+g.target||1)*100);return `<div class="goal" style="padding:8px 0"><div class="gt"><span>${goalLabel(g)}</span><span class="gv" style="font-size:18px">${Math.round(pc)} %</span></div><div class="prog"><i class="${pc>=100?"done":""}" style="width:${pc}%"></i></div></div>`}).join(""):'<p class="hint">Noch keine Ziele für diese Saison.</p>'}${nextB?`<p class="hint" style="margin:12px 0 0">Nächstes Abzeichen: <b style="color:var(--ink)">${nextB[0]}</b> (${nextB[5]})</p>`:""}</div>
+ <div class="panel t"><div class="ph2"><h2>Schonzeiten</h2><button class="btn sm" data-v="rules">Regeln</button></div>${closed.length?`<p class="hint" style="margin-bottom:6px">Gerade geschont:</p><div class="rows2">${closed.join("")}</div>`:'<p class="hint">Aktuell keine Schonzeit in deinen Regeln.</p>'}${soon.length?`<p class="hint" style="margin:12px 0 6px">Beginnt in den nächsten 30 Tagen:</p><div class="rows2">${soon.join("")}</div>`:""}</div>
+ </div></div>`;
+}
+function todayPanel(){
+ const fm=forecastModel(),fd=fcDays(),t0=fd&&fd[0]&&fd[0].date===nowLocal().slice(0,10)?fd[0]:null;
+ const {st,v}=fm.curve(new Date(),t0&&t0.rise?{rise:t0.rise,set:t0.set}:null),[a,b]=bestWindow(v),r=fm.dayScore(new Date(),t0?.wx,t0?.trend).r,mo=moon(new Date());
+ return `<div class="panel"><div class="ph2"><h2>Heute am Wasser</h2><button class="btn sm" data-v="forecast">Prognose</button></div>
+ <div class="today"><div><span class="tl">Beste Zeit</span><b>${a}–${b} Uhr</b></div><div><span class="tl">Chance</span><div class="hooks dark" aria-label="${r} von 5">${[1,2,3,4,5].map(k=>`<i class="${k<=r?"on":""}"></i>`).join("")}</div></div><div><span class="tl">Sonne</span><b>${fmtHM(st?.rise)}–${fmtHM(st?.set)}</b></div><div><span class="tl">Mond</span><b>${mo.em} ${mo.name}</b></div>${t0?`<div><span class="tl">Wetter</span><b>${esc(t0.wx)}, ${Math.round(t0.tmin)}–${Math.round(t0.tmax)} °C</b></div><div><span class="tl">Luftdruck</span><b>${t0.pr?Math.round(t0.pr)+" hPa, "+t0.trend:"–"}</b></div>`:""}</div></div>`;
 }
 /* ---------- log ---------- */
 function seasonBand(){
@@ -324,7 +362,7 @@ function statsView(){
  const cs=catches().filter(c=>statYear==="all"||yearOf(c.at)===+statYear);
  const ss=sessions().filter(s=>statYear==="all"||String(s.date).startsWith(String(statYear)));
  const days=fishingDays(cs,ss),blank=days.filter(d=>!d.catches.length).length,hrs=days.reduce((a,d)=>a+d.hours,0);
- const tot=cs.length,wSum=cs.reduce((a,c)=>a+(+c.weightG||0),0),lens=cs.map(c=>+c.lengthCm).filter(Boolean);
+ const tot=cs.length,wSum=cs.reduce((a,c)=>a+(+c.weightG||0),0),nW=cs.filter(c=>+c.weightG>0).length,lens=cs.map(c=>+c.lengthCm).filter(Boolean);
  const avgL=lens.length?lens.reduce((a,b)=>a+b,0)/lens.length:0,rel=cs.filter(c=>c.released).length;
  const hours=Array(24).fill(0);cs.forEach(c=>{const d=dt(c.at);if(!isNaN(d))hours[d.getHours()]++});
  const hb=[];for(let i=0;i<24;i+=2)hb.push({l:i,n:hours[i]+hours[i+1]});
@@ -343,7 +381,7 @@ function statsView(){
  const moonC=Array(8).fill(0);cs.forEach(c=>{const d=dt(c.at);if(!isNaN(d))moonC[moon(d).idx]++});
  const mnames=["Neumond","Zun. Sichel","Erstes Viertel","Zun. Mond","Vollmond","Abn. Mond","Letztes Viertel","Abn. Sichel"];
  return slimBand("Statistik",statYear==="all"?"Alle Jahre":"Saison "+statYear)+`<div class="wrap"><div style="padding-top:16px">${yearChips(statYear,"sy")}</div><div class="sgrid" style="padding-top:8px">
- <div class="panel w"><div class="big"><div><b>${tot}</b><span>Fänge</span></div><div><b>${days.length}</b><span>Angeltage</span></div><div><b>${blank}</b><span>Schneidertage</span></div><div><b>${days.length?nf.format(tot/days.length):"–"}</b><span>Fänge pro Angeltag</span></div>${hrs?`<div><b>${nf.format(tot/hrs)}</b><span>Fänge pro Stunde</span></div>`:""}<div><b>${fmtW(wSum)}</b><span>Gesamtgewicht</span></div><div><b>${avgL?nf.format(avgL)+" cm":"–"}</b><span>Ø Länge</span></div><div><b>${tot?Math.round(rel/tot*100):0} %</b><span>Zurückgesetzt</span></div></div></div>
+ <div class="panel w"><div class="big"><div><b>${tot}</b><span>Fänge</span></div><div><b>${days.length}</b><span>Angeltage</span></div><div><b>${blank}</b><span>Schneidertage</span></div><div><b>${days.length?nf.format(tot/days.length):"–"}</b><span>Fänge pro Angeltag</span></div>${hrs?`<div><b>${nf.format(tot/hrs)}</b><span>Fänge pro Stunde</span></div>`:""}<div><b>${wSum?fmtW(wSum):"–"}</b><span>Gewicht gesamt${nW<tot?` (${nW} von ${tot} gewogen)`:""}</span></div><div><b>${avgL?nf.format(avgL)+" cm":"–"}</b><span>Ø Länge${lens.length<tot?` (${lens.length} gemessen)`:""}</span></div><div><b>${tot?Math.round(rel/tot*100):0} %</b><span>Zurückgesetzt</span></div></div></div>
  <div class="panel"><h2>Beißzeiten</h2><p class="hint">${hb[hpeak].n?`Die meisten Bisse zwischen ${hb[hpeak].l} und ${hb[hpeak].l+2} Uhr`:"Noch keine Uhrzeiten"}</p><div class="cols">${hb.map((h,i)=>`<div class="col"><i class="${i===hpeak&&h.n?"hi":""}" style="height:${h.n/hmax*100}%">${h.n?`<em>${h.n}</em>`:""}</i><small>${h.l}</small></div>`).join("")}</div></div>
  <div class="panel"><h2>Beste Monate</h2><p class="hint">${months[mpeak]?`${MON[mpeak]} ist dein stärkster Monat`:"Noch keine Daten"}</p><div class="cols">${months.map((n,i)=>`<div class="col"><i class="${i===mpeak&&n?"hi":""}" style="height:${n/mmax*100}%">${n?`<em>${n}</em>`:""}</i><small>${MON[i].slice(0,innerWidth<520?1:3)}</small></div>`).join("")}</div></div>
  <div class="panel w"><h2>Wann es beißt: Wochentag und Uhrzeit</h2><p class="hint">Je kräftiger das Feld, desto mehr Fänge. Stärkster Tag: ${wd.some(Boolean)?WD[wd.indexOf(Math.max(...wd))]:"–"}</p><div class="scroll"><div class="heat" style="min-width:420px"><span></span>${Array.from({length:12},(_,i)=>`<span class="hx">${i*2}</span>`).join("")}${heat.map((r,di)=>`<span>${WD[di]}</span>${r.map((v,hi)=>`<i title="${WD[di]} ${hi*2}–${hi*2+2} Uhr: ${v}" style="background:${v?`color-mix(in srgb,var(--bob) ${Math.round(18+v/hx*82)}%,var(--surf))`:"var(--surf)"}"></i>`).join("")}`).join("")}</div></div></div>
@@ -403,7 +441,7 @@ function forecastView(){
  const fm=forecastModel(),today=new Date(),fd=fcDays();
  const t0=fd&&fd[0]&&fd[0].date===nowLocal().slice(0,10)?fd[0]:null;
  const {st,v}=fm.curve(today,t0&&t0.rise?{rise:t0.rise,set:t0.set}:null);
- const best=v.reduce((a,x,i)=>x>v[a]?i:a,0),nb=best+1<24&&(best===0||v[best+1]>=v[best-1])?best+1:best-1,winA=Math.min(best,nb),winB=Math.max(best,nb)+1;
+ const [winA,winB]=bestWindow(v);
  const mo=moon(today);
  const days=Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()+i);const k=localISO(d).slice(0,10);const f=fd?.find(x=>x.date===k);return{d,f,...fm.dayScore(d,f?.wx,f?.trend),m:moon(d)}});
  const topSp=count(catches(),"species").slice(0,3).map(([sp])=>{const l=catches().filter(c=>c.species===sp),h=Array(24).fill(0),m=Array(12).fill(0);l.forEach(c=>{const d=dt(c.at);h[d.getHours()]++;m[d.getMonth()]++});return `<div class="fact"><b>${esc(sp)}</b><span>Bisher am besten um ${h.indexOf(Math.max(...h))} Uhr, bester Monat ${MON[m.indexOf(Math.max(...m))]}</span></div>`}).join("");
@@ -602,6 +640,7 @@ function openForm(c){
  const quick=(recent.length?recent:["Hecht","Zander","Barsch","Karpfen","Bachforelle","Brasse"]).map(s=>`<button type="button" data-qs="${esc(s)}">${esc(s)}</button>`).join("");
  const body=`<form id="cf" class="fgrid" novalidate>
  ${!c&&last?`<button type="button" class="quick w" data-act="quickfill"><b>Schnelleintrag:</b> wie zuletzt übernehmen (${esc([last.spot,last.bait,last.method].filter(Boolean).join(" · ")||"Spot, Köder, Ausrüstung")})</button>`:""}
+ <p class="note w" style="margin:0">Nur die Fischart ist Pflicht. Leer gelassene Felder wie das Gewicht fließen in keine Statistik ein.</p>
  <div class="f w"><label for="f-sp">Fischart</label><input id="f-sp" list="dl-sp" value="${esc(e.species)}" placeholder="z. B. Hecht" autocomplete="off"><div class="qs">${quick}</div></div>
  ${fld("f-len","Länge",e.lengthCm,{type:"number",im:"decimal",step:"0.5",unit:"cm",ph:"0"})}
  ${fld("f-wt","Gewicht",e.weightG?+(e.weightG/1000).toFixed(3):"",{type:"number",im:"decimal",step:"0.01",unit:"kg",ph:"0,0"})}
@@ -674,7 +713,7 @@ async function submitForm(ev){
  const btn=$("#saveBtn");btn.disabled=true;btn.textContent="Speichern …";
  try{
   const wt=n("#f-wt");
-  const c={...editing,kind:"catch",species:v("#f-sp"),lengthCm:n("#f-len"),weightG:wt!=null?Math.round(wt*1000):undefined,at:v("#f-at")||nowLocal(),spot:v("#f-spot"),bait:v("#f-bait"),method:v("#f-me"),depth:n("#f-depth"),rig:v("#f-rig"),rod:v("#f-rod"),line:v("#f-line"),hook:v("#f-hook"),weather:v("#f-wx"),airTemp:n("#f-air"),pressure:n("#f-pr"),waterTemp:n("#f-wtmp"),wind:n("#f-wind"),windDir:v("#f-wd"),released:$("#f-cr").checked,notes:$("#f-no").value.trim()};
+  const c={...editing,kind:"catch",species:v("#f-sp"),lengthCm:n("#f-len")>0?n("#f-len"):undefined,weightG:wt>0?Math.round(wt*1000):undefined,at:v("#f-at")||nowLocal(),spot:v("#f-spot"),bait:v("#f-bait"),method:v("#f-me"),depth:n("#f-depth"),rig:v("#f-rig"),rod:v("#f-rod"),line:v("#f-line"),hook:v("#f-hook"),weather:v("#f-wx"),airTemp:n("#f-air"),pressure:n("#f-pr"),waterTemp:n("#f-wtmp"),wind:n("#f-wind"),windDir:v("#f-wd"),released:$("#f-cr").checked,notes:$("#f-no").value.trim()};
   if(formGeo){c.lat=+formGeo.lat.toFixed(6);c.lon=+formGeo.lon.toFixed(6);c.acc=formGeo.acc}
   const old=photoRefs(editing),refs=[];
   for(const p of formPhotos){if(p.file){const b=await shrink(p.file,1600,.84);refs.push({pid:await addPhoto(b)})}else refs.push({pid:p.pid})}
@@ -766,6 +805,7 @@ async function submitGoal(ev){
 function openMore(){
  const it=(v,t,s,svg)=>`<button data-v="${v}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${svg}</svg><span>${t}<small>${s}</small></span></button>`;
  openSheet("Mehr",`<div class="menu">
+ ${it("forecast","Prognose","Beste Zeit heute und die nächsten 7 Tage",'<path d="M3 17l5-6 4 4 4-7 5 9"/>')}
  ${it("goals","Erfolge & Ziele","Abzeichen, Saisonziele, Artenliste",'<path d="M8 4h8v5a4 4 0 0 1-8 0zM12 13v4M8 20h8"/>')}
  ${it("spots","Karte & Spots","Spots und Fänge auf der Karte",'<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>')}
  ${it("days","Angeltage","Auch Tage ohne Fang erfassen",'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>')}
@@ -932,6 +972,7 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 setInterval(sync,120000);
 
 (async()=>{
+ const lg=$(".brand .logo");if(lg)lg.innerHTML=pikeSvg();
  const h0=(location.hash||"").slice(1);if(VIEWS[h0])view=h0;markNav();
  await DB.open();
  items=(await DB.all("items"))||[];ready=true;render();onl();
