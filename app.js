@@ -705,7 +705,7 @@ async function saveRules(e){
 
 /* ================= sheets ================= */
 function openSheet(title,body,foot){
- closeSheet(true);
+ closeSheet(true,true);
  const scrim=document.createElement("div");scrim.className="scrim";scrim.dataset.close="";
  const sh=document.createElement("div");sh.className="sheet";sh.setAttribute("role","dialog");sh.setAttribute("aria-modal","true");
  sh.innerHTML=`<div class="sh"><h2>${title}</h2><button class="x" data-close aria-label="Schließen">${ic.x}</button></div><div class="sbody">${body}</div>${foot?`<div class="sfoot">${foot}</div>`:""}`;
@@ -713,17 +713,17 @@ function openSheet(title,body,foot){
  requestAnimationFrame(()=>{scrim.classList.add("on");sh.classList.add("on")});return sh;
 }
 let sheetMaps=[];
-function closeSheet(now){
+function closeSheet(now,keepForm){
  sheetMaps.forEach(m=>m.remove());sheetMaps=[];
  document.querySelectorAll(".sheet,.scrim").forEach(el=>{if(now){el.remove();return}el.classList.remove("on");setTimeout(()=>el.remove(),260)});
- document.documentElement.style.overflow="";formPhotos.forEach(p=>p.file&&URL.revokeObjectURL(p.url));formPhotos=[];formGeo=null;formMap=null;formAtTouched=false;
+ document.documentElement.style.overflow="";if(keepForm)return;formPhotos.forEach(p=>p.file&&URL.revokeObjectURL(p.url));formPhotos=[];formGeo=null;formMap=null;formAtTouched=false;
 }
 const opts=(arr,v)=>`<option value="">–</option>`+arr.map(o=>`<option${o===v?" selected":""}>${esc(o)}</option>`).join("")+(v&&!arr.includes(v)?`<option selected>${esc(v)}</option>`:"");
 const fld=(id,label,val,o={})=>`<div class="f${o.w?" w":""}"><label for="${id}">${label}</label>${o.unit?`<div class="unit">`:""}<input id="${id}" ${o.type?`type="${o.type}"`:""} ${o.im?`inputmode="${o.im}"`:""} ${o.step?`step="${o.step}"`:""} ${o.list?`list="${o.list}"`:""} value="${esc(val)}" placeholder="${esc(o.ph||"")}" autocomplete="off">${o.unit?`<span>${o.unit}</span></div>`:""}</div>`;
 function openForm(c){
  const last=sortedCatches()[0];
  editing=c?{...c}:{id:uid("c_"),kind:"catch",at:nowLocal(),released:false,createdAt:new Date().toISOString()};
- formPhotos=photoRefs(editing).map(r=>({pid:r.pid}));formGeo=editing.lat!=null?{lat:+editing.lat,lon:+editing.lon,acc:editing.acc}:null;
+ formMap=null;formAtTouched=false;formPhotos=photoRefs(editing).map(r=>({pid:r.pid}));formGeo=editing.lat!=null?{lat:+editing.lat,lon:+editing.lon,acc:editing.acc}:null;
  const e=editing,recent=count(catches(),"species").map(x=>x[0]).slice(0,6);
  const quick=(recent.length?recent:["Hecht","Zander","Barsch","Karpfen","Bachforelle","Brasse"]).map(s=>`<button type="button" data-qs="${esc(s)}">${esc(s)}</button>`).join("");
  const body=`<form id="cf" class="fgrid" novalidate>
