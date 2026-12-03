@@ -716,7 +716,7 @@ let sheetMaps=[];
 function closeSheet(now){
  sheetMaps.forEach(m=>m.remove());sheetMaps=[];
  document.querySelectorAll(".sheet,.scrim").forEach(el=>{if(now){el.remove();return}el.classList.remove("on");setTimeout(()=>el.remove(),260)});
- document.documentElement.style.overflow="";formPhotos.forEach(p=>p.file&&URL.revokeObjectURL(p.url));formPhotos=[];formGeo=null;formMap=null;
+ document.documentElement.style.overflow="";formPhotos.forEach(p=>p.file&&URL.revokeObjectURL(p.url));formPhotos=[];formGeo=null;formMap=null;formAtTouched=false;
 }
 const opts=(arr,v)=>`<option value="">–</option>`+arr.map(o=>`<option${o===v?" selected":""}>${esc(o)}</option>`).join("")+(v&&!arr.includes(v)?`<option selected>${esc(v)}</option>`:"");
 const fld=(id,label,val,o={})=>`<div class="f${o.w?" w":""}"><label for="${id}">${label}</label>${o.unit?`<div class="unit">`:""}<input id="${id}" ${o.type?`type="${o.type}"`:""} ${o.im?`inputmode="${o.im}"`:""} ${o.step?`step="${o.step}"`:""} ${o.list?`list="${o.list}"`:""} value="${esc(val)}" placeholder="${esc(o.ph||"")}" autocomplete="off">${o.unit?`<span>${o.unit}</span></div>`:""}</div>`;
@@ -778,9 +778,57 @@ function toggleFormMap(){
  spotDocs().filter(s=>s.lat!=null).forEach(s=>L.circleMarker([+s.lat,+s.lon],{radius:9,color:"#fff",weight:2,fillColor:"#ff5a1f",fillOpacity:.95,bubblingMouseEvents:false}).addTo(formMap.map).bindTooltip(esc(s.name)).on("click",()=>{formMap.set(+s.lat,+s.lon);pick(+s.lat,+s.lon,s.name)}));
 }
 function geoText(){return formGeo?`<b>GPS:</b> ${formGeo.lat.toFixed(5)}, ${formGeo.lon.toFixed(5)}${formGeo.acc?` (±${formGeo.acc} m)`:""}`:"Standort und Wetter werden automatisch übernommen, wenn du es erlaubst."}
+/* ---------- photo metadata (EXIF in JPEG) ---------- */
+async function readExif(file){
+ try{
+  const buf=await file.slice(0,262144).arrayBuffer(),v=new DataView(buf);
+  if(v.byteLength<4||v.getUint16(0)!==0xFFD8)return null;
+  let o=2;
+  while(o+4<v.byteLength){
+   const mk=v.getUint16(o),len=v.getUint16(o+2);
+   if(mk===0xFFE1&&v.getUint32(o+4)===0x45786966)return parseTiff(v,o+10);
+   if((mk&0xFF00)!==0xFF00||mk===0xFFDA)break;o+=2+len;
+  }
+ }catch(e){}
+ return null;
+}
+function parseTiff(v,t){
+ const le=v.getUint16(t)===0x4949,u16=o=>v.getUint16(o,le),u32=o=>v.getUint32(o,le);
+ const str=(o,n)=>{let s="";for(let i=0;i<n;i++){const c=v.getUint8(o+i);if(!c)break;s+=String.fromCharCode(c)}return s};
+ const rat=o=>{const d=u32(o+4);return d?u32(o)/d:0};
+ const ifd=off=>{const out={},n=u16(t+off);for(let i=0;i<n;i++){const e=t+off+2+i*12,tag=u16(e),type=u16(e+2),cnt=u32(e+4),vo=e+8,big=(type===2&&cnt>4)||(type===5)||(type===10);const at=big?t+u32(vo):vo;
+   if(type===2)out[tag]=str(at,cnt);else if(type===3)out[tag]=u16(at);else if(type===4)out[tag]=u32(at);else if(type===5)out[tag]=Array.from({length:cnt},(_,j)=>rat(at+j*8))}return out};
+ const r={},i0=ifd(u32(t+4));
+ const ex=i0[0x8769]?ifd(i0[0x8769]):{},gps=i0[0x8825]?ifd(i0[0x8825]):{};
+ const dt=ex[0x9003]||ex[0x9004]||i0[0x0132];
+ if(dt){const m=dt.match(/(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2})/);if(m&&m[1]!=="0000")r.at=`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}`}
+ const dms=a=>Array.isArray(a)&&a.length>=3?a[0]+a[1]/60+a[2]/3600:null;
+ let la=dms(gps[2]),lo=dms(gps[4]);
+ if(la!=null&&lo!=null&&(la||lo)){if(gps[1]==="S")la=-la;if(gps[3]==="W")lo=-lo;r.lat=la;r.lon=lo}
+ return(r.at||r.lat!=null)?r:null;
+}
+let formAtTouched=false;
+async function photoMeta(file){
+ const m=await readExif(file);if(!m||!$("#cf"))return;
+ const isNew=!items.some(x=>x.id===editing?.id),atEl=$("#f-at"),t=$("#geotxt"),done=[];
+ const canAt=m.at&&atEl&&isNew&&!formAtTouched&&atEl.value!==m.at;
+ const canLoc=m.lat!=null&&!(formGeo&&(formGeo.picked||formGeo.src==="photo"))&&(isNew||!formGeo);
+ if(!isNew&&(m.at&&atEl.value!==m.at||m.lat!=null&&formGeo)){
+  const b=$("#fwarn");if(b)b.insertAdjacentHTML("afterend",`<div class="w note exifask" style="margin:0">Das Foto enthält ${m.at?"Aufnahmezeit "+fmtD(m.at)+", "+m.at.slice(11)+" Uhr":""}${m.at&&m.lat!=null?" und ":""}${m.lat!=null?"einen Standort":""}. <button type="button" class="linkbtn" data-exif='${esc(JSON.stringify(m))}'>Übernehmen</button></div>`);
+ }
+ if(canAt){atEl.value=m.at;done.push("Datum & Uhrzeit");updateWarn()}
+ if(canLoc){formGeo={lat:m.lat,lon:m.lon,src:"photo"};done.push("Ort");const ns=nearestSpot(formGeo);const sf=$("#f-spot");if(ns&&sf&&!sf.value)sf.value=ns.name;
+  if(t)t.innerHTML=`<b>Ort aus Foto:</b> ${m.lat.toFixed(5)}, ${m.lon.toFixed(5)}`+(ns?` · nahe <b>${esc(ns.name)}</b>`:"")}
+ if(canAt&&m.lat==null&&t&&!(formGeo&&formGeo.picked))t.innerHTML=`Das Foto hat keinen Ort gespeichert. Markiere den Spot auf der Karte, falls du nicht mehr am Wasser bist.`;
+ if(done.length){toast(done.join(" und ")+" aus dem Foto übernommen");if(formGeo||spotLoc($("#f-spot")?.value.trim()))doWeather(true)}
+}
+function applyExif(m){const atEl=$("#f-at");if(m.at&&atEl){atEl.value=m.at;updateWarn()}
+ if(m.lat!=null){formGeo={lat:m.lat,lon:m.lon,src:"photo"};const t=$("#geotxt");if(t)t.innerHTML=`<b>Ort aus Foto:</b> ${m.lat.toFixed(5)}, ${m.lon.toFixed(5)}`}
+ document.querySelectorAll(".exifask").forEach(e=>e.remove());doWeather(true);toast("Aus dem Foto übernommen")}
 async function doGeo(silent){
+ if(silent&&formGeo&&(formGeo.picked||formGeo.src==="photo"))return formGeo;
  const t=$("#geotxt");if(t)t.textContent="Standort wird bestimmt …";
- try{const p=await getPos();if(!$("#cf"))return null;formGeo=p;lsSet("fb.lastpos",JSON.stringify({lat:+p.lat.toFixed(3),lon:+p.lon.toFixed(3)}));
+ try{const p=await getPos();if(!$("#cf"))return null;if(silent&&formGeo&&(formGeo.picked||formGeo.src==="photo"))return formGeo;formGeo=p;lsSet("fb.lastpos",JSON.stringify({lat:+p.lat.toFixed(3),lon:+p.lon.toFixed(3)}));
   const ns=nearestSpot(p);const sf=$("#f-spot");if(ns&&sf&&!sf.value)sf.value=ns.name;
   if(t)t.innerHTML=geoText()+(ns?` · nahe <b>${esc(ns.name)}</b>`:"");return p}
  catch(e){if(t)t.textContent=e.message+". Du kannst Spot und Wetter auch selbst eintragen.";if(!silent)toast(e.message);return null}
@@ -1007,7 +1055,7 @@ function drawAll(){
  const sm=$("#spotmap");if(sm)drawSpotMap(sm);
 }
 document.addEventListener("click",async e=>{
- const t=e.target.closest("[data-v],[data-add],[data-open],[data-close],[data-edit],[data-del],[data-delok],[data-delno],[data-sp],[data-qs],[data-act],[data-lm],[data-sy],[data-ry],[data-lg],[data-lex],[data-session],[data-day],[data-spotedit],[data-focus],[data-delgoal],[data-sugg],[data-rmph],[data-lbgal],[data-lbc],[data-lbclose],[data-lbstep],[data-gear],[data-gearnew],[data-gq],[data-gsub]");if(!t)return;
+ const t=e.target.closest("[data-v],[data-add],[data-open],[data-close],[data-edit],[data-del],[data-delok],[data-delno],[data-sp],[data-qs],[data-act],[data-lm],[data-sy],[data-ry],[data-lg],[data-lex],[data-session],[data-day],[data-spotedit],[data-focus],[data-delgoal],[data-sugg],[data-rmph],[data-lbgal],[data-lbc],[data-lbclose],[data-lbstep],[data-gear],[data-gearnew],[data-gq],[data-gsub],[data-exif]");if(!t)return;
  const d=t.dataset;
  try{
  if(d.v)setView(d.v);
@@ -1021,6 +1069,7 @@ document.addEventListener("click",async e=>{
  else if("sp" in d){spFilter=d.sp;render()}
  else if(d.qs){$("#f-sp").value=d.qs;updateWarn()}
  else if(d.gq){const i=d.gq.indexOf("|"),id=d.gq.slice(0,i),el=$("#"+id);if(el){el.value=el.value.trim()===d.gq.slice(i+1)?"":d.gq.slice(i+1);markGq(id)}}
+ else if(d.exif){try{applyExif(JSON.parse(d.exif))}catch(x){}}
  else if(d.gear)openGear(d.gear);
  else if("gsub" in d){gearSub=d.gsub;render()}
  else if(d.gearnew)openGear(null,d.gearnew);
@@ -1064,6 +1113,7 @@ document.addEventListener("input",e=>{
  const id=e.target.id;
  if(id==="q"||id==="lq"){if(id==="q")q=e.target.value;else lexQ=e.target.value;const pos=e.target.selectionStart;render();const n=$("#"+id);if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(x){}}}
  if(["f-sp","f-len","f-at"].includes(id))updateWarn();
+ if(id==="f-at")formAtTouched=true;
  if(["f-bait","f-rod","f-rig","f-hook"].includes(id))markGq(id);
 });
 document.addEventListener("change",async e=>{
@@ -1076,7 +1126,7 @@ document.addEventListener("change",async e=>{
  if(id==="q-ph"&&e.target.files[0]){const f=e.target.files[0];gearPh={file:f,url:URL.createObjectURL(f)};drawGearThumb()}
  if(id==="q-cat")gearCatUi();
  if(id==="q-name"&&$("#q-sub")&&!$("#q-sub").value&&!editing?.sub){const g=guessSub(e.target.value);if(g)$("#q-sub").value=g}
- if(id==="f-ph"){[...e.target.files].slice(0,6-formPhotos.length).forEach(f=>formPhotos.push({file:f,url:URL.createObjectURL(f)}));drawThumbs()}
+ if(id==="f-ph"){const fs=[...e.target.files].slice(0,6-formPhotos.length),first=!formPhotos.length;fs.forEach(f=>formPhotos.push({file:f,url:URL.createObjectURL(f)}));drawThumbs();if(first&&fs[0])photoMeta(fs[0])}
  if(id==="importFile"&&e.target.files[0]){await importFile(e.target.files[0]);e.target.value=""}
 });
 document.addEventListener("keydown",e=>{
