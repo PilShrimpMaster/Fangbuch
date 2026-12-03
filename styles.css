@@ -388,3 +388,15 @@ details.grp .fgrid{padding-bottom:14px}
 .gt{width:40px;height:30px;border-radius:7px;overflow:hidden;background:#145247;display:grid;place-items:center;flex:none;margin:-2px 0 -2px -6px}
 .gt img{width:100%;height:100%;object-fit:cover}
 .gt svg{width:90%}
+/* per-species stats & forecast */
+.spchips{padding-top:10px}
+.spc{display:inline-flex;align-items:center;gap:6px;padding-left:8px}
+.sct{width:38px;height:16px;display:inline-grid;place-items:center}
+.sct svg{width:100%;height:100%}
+.spchips.dark .chip{background:rgb(255 255 255/.08);color:var(--onlake,#f1f7f4);border-color:rgb(255 255 255/.2)}
+.spchips.dark .chip[aria-pressed=true]{background:#f1f7f4;color:#0e3a34;border-color:#f1f7f4}
+.sphead{display:grid;grid-template-columns:minmax(160px,300px) minmax(0,1fr);gap:18px;align-items:center}
+.spart{background:linear-gradient(160deg,#0e3a34,#145247);border-radius:14px;padding:16px;display:grid;place-items:center}
+.spart svg{width:100%}
+@media(max-width:640px){.sphead{grid-template-columns:1fr}}
+.lcols .col i.lo{background:var(--line)}
