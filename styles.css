@@ -405,3 +405,6 @@ details.grp .fgrid{padding-bottom:14px}
 .nat{border:2px solid transparent;background:linear-gradient(160deg,#0e3a34,#145247);border-radius:12px;padding:4px 4px 6px;display:grid;gap:2px;color:#f1f7f4;font:600 12.5px/1.2 inherit;cursor:pointer;text-align:center}
 .nat svg{width:100%;height:auto}
 .nat[aria-pressed=true]{border-color:var(--bob,#ff5a1f);box-shadow:0 0 0 2px rgb(255 90 31/.25)}
+.hooks.dark i.on{background:var(--bob)}
+.today.nextd{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:600px){#rulesform table{table-layout:fixed}#rulesform th:first-child,#rulesform td:first-child{width:34%}#rulesform input{width:100%;min-width:0;padding-inline:6px;box-sizing:border-box}#rulesform td b{font-size:13px;word-break:break-word}}

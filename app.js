@@ -43,7 +43,7 @@ function fishSvg(name){return fishArt(name)}
 function moon(d){const age=(((d.getTime()/864e5+2440587.5-2451550.1)/29.530588853)%1+1)%1;const idx=Math.round(age*8)%8;const names=["Neumond","Zunehmende Sichel","Erstes Viertel","Zunehmender Mond","Vollmond","Abnehmender Mond","Letztes Viertel","Abnehmende Sichel"];const em=["🌑","🌒","🌓","🌔","🌕","🌖","🌗","🌘"];return{age,idx,name:names[idx],em:em[idx],illum:(1-Math.cos(2*Math.PI*age))/2}}
 function sun(date,lat,lon){
  const rad=Math.PI/180,d=new Date(date);d.setHours(12,0,0,0);
- const n=Math.ceil(d.getTime()/864e5+2440587.5-2451545+.0008),J=n-lon/360;
+ const n=Math.round(d.getTime()/864e5+2440587.5-2451545),J=n-lon/360;
  const M=(357.5291+.98560028*J)%360,C=1.9148*Math.sin(M*rad)+.02*Math.sin(2*M*rad)+.0003*Math.sin(3*M*rad);
  const L=(M+C+282.9372)%360,Jt=2451545+J+.0053*Math.sin(M*rad)-.0069*Math.sin(2*L*rad);
  const sd=Math.sin(L*rad)*Math.sin(23.4397*rad),cd=Math.cos(Math.asin(sd));
@@ -390,9 +390,10 @@ function homeView(){
 }
 function todayPanel(){
  const fm=forecastModel(),fd=fcDays(),t0=fd&&fd[0]&&fd[0].date===nowLocal().slice(0,10)?fd[0]:null;
- const {st,v}=fm.curve(new Date(),t0&&t0.rise?{rise:t0.rise,set:t0.set}:null),[a,b]=bestWindow(v),r=fm.dayScore(new Date(),t0?.wx,t0?.trend).r,mo=moon(new Date());
+ const {st,v}=fm.curve(new Date(),t0&&t0.rise?{rise:t0.rise,set:t0.set}:null),[a,b]=bestWindow(v),r=fm.dayScore(new Date(),t0?.wx,t0?.trend,t0?(t0.tmax+t0.tmin)/2:null,t0?.wind).r,mo=moon(new Date());
+ const next=[1,2,3].map(i=>{const d=new Date();d.setDate(d.getDate()+i);const f=fd?.find(x=>x.date===localISO(d).slice(0,10));const sc=fm.dayScore(d,f?.wx,f?.trend,f?(f.tmax+f.tmin)/2:null,f?.wind);return `<div><span class="tl">${d.toLocaleDateString("de-DE",{weekday:"short"})}</span><div class="hooks dark">${[1,2,3,4,5].map(k=>`<i class="${k<=sc.r?"on":""}"></i>`).join("")}</div></div>`}).join("");
  return `<div class="panel"><div class="ph2"><h2>Heute am Wasser</h2><button class="btn sm" data-v="forecast">Prognose</button></div>
- <div class="today"><div><span class="tl">Beste Zeit</span><b>${a}–${b} Uhr</b></div><div><span class="tl">Chance</span><div class="hooks dark" aria-label="${r} von 5">${[1,2,3,4,5].map(k=>`<i class="${k<=r?"on":""}"></i>`).join("")}</div></div><div><span class="tl">Sonne</span><b>${fmtHM(st?.rise)}–${fmtHM(st?.set)}</b></div><div><span class="tl">Mond</span><b>${mo.em} ${mo.name}</b></div>${t0?`<div><span class="tl">Wetter</span><b>${esc(t0.wx)}, ${Math.round(t0.tmin)}–${Math.round(t0.tmax)} °C</b></div><div><span class="tl">Luftdruck</span><b>${t0.pr?Math.round(t0.pr)+" hPa, "+t0.trend:"–"}</b></div>`:""}</div></div>`;
+ <div class="today"><div><span class="tl">Beste Zeit</span><b>${a}–${b} Uhr</b></div><div><span class="tl">Chance</span><div class="hooks dark" aria-label="${r} von 5">${[1,2,3,4,5].map(k=>`<i class="${k<=r?"on":""}"></i>`).join("")}</div></div><div><span class="tl">Sonne</span><b>${fmtHM(st?.rise)}–${fmtHM(st?.set)}</b></div><div><span class="tl">Mond</span><b>${mo.em} ${mo.name}</b></div>${t0?`<div><span class="tl">Wetter</span><b>${esc(t0.wx)}, ${Math.round(t0.tmin)}–${Math.round(t0.tmax)} °C</b></div><div><span class="tl">Luftdruck</span><b>${t0.pr?Math.round(t0.pr)+" hPa, "+t0.trend:"–"}</b></div>`:""}</div><p class="hint" style="margin:12px 0 6px">Chance die nächsten Tage</p><div class="today nextd">${next}</div></div>`;
 }
 /* ---------- log ---------- */
 function seasonBand(){
@@ -761,14 +762,14 @@ function openLex(name){
  const l=LEXMAP[String(name).toLowerCase()];if(!l)return;const ru=rules()[l[0]],cs=catches().filter(c=>c.species===l[0]),b=bests()[l[0]];
  const f=(a,v)=>`<div><dt>${a}</dt><dd>${esc(v)}</dd></div>`;
  openSheet(esc(l[0]),`<div style="background:var(--surf);border-radius:16px;padding:16px 30px;margin-bottom:14px;height:150px;display:grid;place-items:center">${fishSvg(l[0])}</div><i style="color:var(--mute)">${esc(l[1])} · ${esc(l[2])}</i><p>${esc(l[6])}</p>
- <dl class="dl">${f("Übliche Größe",l[3])}${f("Maximal",l[4])}${f("Lebensraum",l[5])}${f("Beste Köder",l[7])}${f("Beste Zeit",l[8])}${f("Mindestmaß (Richtwert)",ru?.min?ru.min+" cm":"keins hinterlegt")}${f("Schonzeit (Richtwert)",ru?.from?(ru.from==="01-01"&&ru.to==="12-31"?"ganzjährig":ddmm(ru.from)+"–"+ddmm(ru.to)):"keine hinterlegt")}${f("Deine Fänge",cs.length?`${cs.length}, Bestwert ${b&&b.lengthCm?fmtL(b.lengthCm):"–"}`:"noch keiner")}</dl>
- <p class="note">Schonzeiten und Mindestmaße sind je Bundesland und Gewässer verschieden. Maßgeblich sind Landesfischereiverordnung und Erlaubnisschein. Unter „Regeln“ kannst du die Werte anpassen.</p>`);
+ <dl class="dl">${f("Übliche Größe",l[3])}${f("Maximal",l[4])}${f("Lebensraum",l[5])}${f("Beste Köder",l[7])}${f("Beste Zeit",l[8])}${f("Mindestmaß Bayern",ru?.min?ru.min+" cm":"keins hinterlegt")}${f("Schonzeit Bayern",ru?.from?(ru.from==="01-01"&&ru.to==="12-31"?"ganzjährig":ddmm(ru.from)+"–"+ddmm(ru.to)):"keine hinterlegt")}${f("Deine Fänge",cs.length?`${cs.length}, Bestwert ${b&&b.lengthCm?fmtL(b.lengthCm):"–"}`:"noch keiner")}</dl>
+ <p class="note">Werte nach der bayerischen Fischereiverordnung. Bezirk, Verein oder Erlaubnisschein können strengere Regeln haben. Unter „Regeln“ kannst du die Werte anpassen.</p>`);
 }
 /* ---------- rules ---------- */
 function rulesView(){
  const r=rules(),names=[...new Set([...Object.keys(r),...uniq("species")])].sort((a,b)=>a.localeCompare(b,"de")),d=s=>s?s.slice(3)+"."+s.slice(0,2):"";
  return slimBand("Schonzeiten & Mindestmaße","Bayern, nach der Fischereiverordnung (AVBayFiG)",'<button class="bandbtn" data-act="resetrules">Bayerische Werte wiederherstellen</button>')+`<div class="wrap"><p class="note">Beim Eintragen warnt dich das Fangbuch, wenn ein entnommener Fisch unter dem Mindestmaß liegt oder in die Schonzeit fällt. Hinterlegt sind die Werte der bayerischen Fischereiverordnung (Stand 06/2025). Gemessen wird von der Kopfspitze bis zum Ende der zusammengelegten Schwanzflosse. Der Aal ist im Donaugebiet nicht geregelt, Seeforelle gilt nur in Donau- und Rheingebiet. Bezirke (z. B. Mittelfranken) und dein Verein können strengere oder abweichende Regeln haben, verbindlich ist immer dein Erlaubnisschein. Datum als TT.MM, leere Felder bedeuten „keine Regel“.</p>
- <form id="rulesform"><div class="panel" style="margin-top:14px;padding:6px 10px"><div class="scroll"><table><thead><tr><th>Art</th><th>Mindestmaß cm</th><th>Schonzeit von</th><th>bis</th></tr></thead><tbody>
+ <form id="rulesform"><div class="panel" style="margin-top:14px;padding:6px 10px"><div class="scroll"><table><thead><tr><th>Art</th><th>Maß (cm)</th><th>Schonzeit ab</th><th>bis</th></tr></thead><tbody>
  ${names.map(n=>`<tr data-rn="${esc(n)}"><td><b>${esc(n)}</b></td><td><input inputmode="numeric" name="min" value="${r[n]?.min??""}" aria-label="Mindestmaß ${esc(n)}"></td><td><input name="from" placeholder="TT.MM" value="${d(r[n]?.from)}" aria-label="Schonzeit von ${esc(n)}"></td><td><input name="to" placeholder="TT.MM" value="${d(r[n]?.to)}" aria-label="Schonzeit bis ${esc(n)}"></td></tr>`).join("")}
  <tr data-rn=""><td><input name="name" placeholder="Weitere Art" list="dl-sp2" aria-label="Weitere Art"></td><td><input inputmode="numeric" name="min" aria-label="Mindestmaß"></td><td><input name="from" placeholder="TT.MM" aria-label="von"></td><td><input name="to" placeholder="TT.MM" aria-label="bis"></td></tr>
  </tbody></table></div></div><datalist id="dl-sp2">${SPECIES.map(s=>`<option value="${esc(s)}">`).join("")}</datalist>
