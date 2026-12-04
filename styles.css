@@ -400,3 +400,8 @@ details.grp .fgrid{padding-bottom:14px}
 .spart svg{width:100%}
 @media(max-width:640px){.sphead{grid-template-columns:1fr}}
 .lcols .col i.lo{background:var(--line)}
+/* natural bait presets */
+.natgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.nat{border:2px solid transparent;background:linear-gradient(160deg,#0e3a34,#145247);border-radius:12px;padding:4px 4px 6px;display:grid;gap:2px;color:#f1f7f4;font:600 12.5px/1.2 inherit;cursor:pointer;text-align:center}
+.nat svg{width:100%;height:auto}
+.nat[aria-pressed=true]{border-color:var(--bob,#ff5a1f);box-shadow:0 0 0 2px rgb(255 90 31/.25)}

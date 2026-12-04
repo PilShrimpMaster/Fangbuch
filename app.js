@@ -298,7 +298,7 @@ function lureSvg(sub){
  if(k==="dead")return fishArt("Rotauge");
  return `<svg viewBox="0 0 180 100" aria-hidden="true">${body||""}</svg>`;
 }
-const gearThumb=x=>{const ph=photoRefs(x)[0];return ph?pimg(ph.pid,"",'loading="lazy"'):x.cat==="bait"?lureSvg(x.sub):""};
+const gearThumb=x=>{const ph=photoRefs(x)[0];if(ph)return pimg(ph.pid,"",'loading="lazy"');if(x.cat!=="bait")return"";const nk=x.art||natBaitKey(x.name);return nk?natBaitSvg(nk):lureSvg(x.sub)};
 function gearStats(x){const cs=catches().filter(c=>String(c[x.cat]||"").trim()===x.name);const b=[...cs].sort((a,b)=>(+b.lengthCm||0)-(+a.lengthCm||0))[0];return cs.length?pl(cs.length,"Fang","Fänge")+(b&&b.lengthCm?` · bester ${esc(b.species)} ${fmtL(b.lengthCm)}`:""):"noch kein Fang"}
 function gearView(){
  const total=gearDocs().filter(x=>GEARCATS.some(c=>c[0]===x.cat)).length;
@@ -323,7 +323,8 @@ function openGear(id,cat){
  <div class="f w"><label for="q-cat">Kategorie</label><select id="q-cat">${cats.map(([k,l])=>`<option value="${k}"${e.cat===k?" selected":""}>${l}</option>`).join("")}</select></div>
  ${fld("q-name","Bezeichnung",e.name,{w:1,ph:(GEARCATS.find(x=>x[0]===e.cat)||GEARCATS[0])[2]})}
  <div class="f w" data-only="bait"><label for="q-sub">Köderart</label><select id="q-sub"><option value="">–</option>${BAITSUBS.map(([k,l])=>`<option value="${k}"${e.sub===k?" selected":""}>${l}</option>`).join("")}</select></div>
- <div class="f w" data-only="bait"><span class="lb">Foto</span><div class="thumbs" id="qthumb"></div></div>
+ <div class="f w" id="natpick" hidden><span class="lb">Naturköder wählen <small>(Bild wird übernommen)</small></span><div class="natgrid">${NATBAITS.map(([k,l])=>`<button type="button" class="nat" data-nat="${k}" aria-pressed="${(e.art||natBaitKey(e.name))===k}">${natBaitSvg(k)}<span>${l}</span></button>`).join("")}</div></div>
+ <div class="f w" data-only="bait"><span class="lb">Eigenes Foto <small>(optional)</small></span><div class="thumbs" id="qthumb"></div></div>
  <div class="w" data-only="rod"><div class="fgrid">${fld("q-reel","Rolle",e.reel,{ph:"z. B. Stationärrolle 3000"})}${fld("q-line","Schnur",e.line,{ph:"z. B. Geflecht 0,12 mm"})}</div></div>
  <div class="f w"><label for="q-no">Details</label><textarea id="q-no" placeholder="Farbe, Gewicht, Länge, Hersteller …">${esc(e.notes)}</textarea></div>
  ${d?'<p class="note w" style="margin:0">Wenn du den Namen änderst, werden deine bisherigen Fänge mit diesem Teil automatisch angepasst.</p>':""}
@@ -331,14 +332,14 @@ function openGear(id,cat){
  `${d?`<button class="btn dng" data-del="${esc(e.id)}">Löschen</button>`:`<button class="btn" data-close>Abbrechen</button>`}<button class="btn pri" form="gearf" type="submit">Speichern</button>`);
  gearCatUi();drawGearThumb();
 }
-function gearCatUi(){const c=$("#q-cat")?.value;document.querySelectorAll("#gearf [data-only]").forEach(el=>el.hidden=el.dataset.only!==c);const n=$("#q-name");if(n)n.placeholder=(GEARCATS.find(x=>x[0]===c)||GEARCATS[0])[2]}
+function gearCatUi(){const c=$("#q-cat")?.value;document.querySelectorAll("#gearf [data-only]").forEach(el=>el.hidden=el.dataset.only!==c);const np=$("#natpick");if(np)np.hidden=!(c==="bait"&&$("#q-sub")?.value==="natural");const n=$("#q-name");if(n)n.placeholder=(GEARCATS.find(x=>x[0]===c)||GEARCATS[0])[2]}
 function drawGearThumb(){const t=$("#qthumb");if(!t)return;t.innerHTML=gearPh?`<div>${gearPh.url?`<img src="${esc(gearPh.url)}" alt="">`:pimg(gearPh.pid)}<button type="button" data-act="gearphrm" aria-label="Foto entfernen">${ic.x}</button></div>`:`<label class="addph">${ic.cam}<span>Foto</span><input id="q-ph" type="file" accept="image/*"></label>`}
 async function submitGear(ev){
  ev.preventDefault();const name=$("#q-name").value.trim(),cat=$("#q-cat").value,err=$("#qerr");
  if(!name){err.textContent="Bitte gib eine Bezeichnung an.";err.hidden=false;return}
  if(gearDocs(cat).some(x=>x.name===name&&x.id!==editing.id)){err.textContent="Das gibt es in dieser Kategorie schon.";err.hidden=false;return}
  const old=items.find(x=>x.id===editing.id),g={...editing,cat,name,notes:$("#q-no").value.trim()};
- if(cat==="bait"){g.sub=$("#q-sub").value||undefined;
+ if(cat==="bait"){g.sub=$("#q-sub").value||undefined;g.art=g.sub==="natural"||g.sub==="boilie"?(editing.art||natBaitKey(name)||undefined):undefined;
   const oldPh=photoRefs(editing)[0];let refs=[];
   if(gearPh?.file){const b=await shrink(gearPh.file,1000,.84);refs=[{pid:await addPhoto(b)}];URL.revokeObjectURL(gearPh.url)}else if(gearPh?.pid)refs=[{pid:gearPh.pid}];
   if(oldPh&&!refs.some(r=>r.pid===oldPh.pid))await removePhoto(oldPh.pid);
@@ -1146,7 +1147,7 @@ function drawAll(){
  const sm=$("#spotmap");if(sm)drawSpotMap(sm);
 }
 document.addEventListener("click",async e=>{
- const t=e.target.closest("[data-v],[data-add],[data-open],[data-close],[data-edit],[data-del],[data-delok],[data-delno],[data-sp],[data-qs],[data-act],[data-lm],[data-sy],[data-ry],[data-lg],[data-lex],[data-session],[data-day],[data-spotedit],[data-focus],[data-delgoal],[data-sugg],[data-rmph],[data-lbgal],[data-lbc],[data-lbclose],[data-lbstep],[data-gear],[data-gearnew],[data-gq],[data-gsub],[data-exif],[data-stsp],[data-fcsp],[data-stgo]");if(!t)return;
+ const t=e.target.closest("[data-v],[data-add],[data-open],[data-close],[data-edit],[data-del],[data-delok],[data-delno],[data-sp],[data-qs],[data-act],[data-lm],[data-sy],[data-ry],[data-lg],[data-lex],[data-session],[data-day],[data-spotedit],[data-focus],[data-delgoal],[data-sugg],[data-rmph],[data-lbgal],[data-lbc],[data-lbclose],[data-lbstep],[data-gear],[data-gearnew],[data-gq],[data-gsub],[data-exif],[data-stsp],[data-fcsp],[data-stgo],[data-nat]");if(!t)return;
  const d=t.dataset;
  try{
  if(d.v)setView(d.v);
@@ -1167,6 +1168,9 @@ document.addEventListener("click",async e=>{
  else if(d.lm){logMode=d.lm;render()}
  else if(d.sy){statYear=d.sy;render()}
  else if("stsp" in d){statSp=d.stsp;render()}
+ else if(d.nat){const prev=NATBAITS.find(x=>x[0]===editing?.art),now=NATBAITS.find(x=>x[0]===d.nat),n=$("#q-name");editing.art=d.nat;
+  if(n&&(!n.value.trim()||(prev&&n.value.trim()===prev[1])||natBaitKey(n.value)))n.value=now[1];
+  document.querySelectorAll("[data-nat]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.nat===d.nat))}
  else if("fcsp" in d){fcSp=d.fcsp;setView("forecast")}
  else if("stgo" in d){statSp=d.stgo;setView("stats")}
  else if(d.ry){reviewYear=+d.ry;render()}
@@ -1218,7 +1222,7 @@ document.addEventListener("change",async e=>{
  if(id==="f-at"&&(formGeo||spotLoc($("#f-spot")?.value.trim()))&&editing?.weatherAuto)doWeather(true);
  if(id==="a-geo")lsSet("fb.autogeo",e.target.checked?"1":"0");
  if(id==="q-ph"&&e.target.files[0]){const f=e.target.files[0];gearPh={file:f,url:URL.createObjectURL(f)};drawGearThumb()}
- if(id==="q-cat")gearCatUi();
+ if(id==="q-cat"||id==="q-sub")gearCatUi();
  if(id==="q-name"&&$("#q-sub")&&!$("#q-sub").value&&!editing?.sub){const g=guessSub(e.target.value);if(g)$("#q-sub").value=g}
  if(id==="f-ph"){const fs=[...e.target.files].slice(0,6-formPhotos.length);fs.forEach(f=>formPhotos.push({file:f,url:URL.createObjectURL(f)}));drawThumbs();if(fs.length)photoMeta(fs)}
  if(id==="importFile"&&e.target.files[0]){await importFile(e.target.files[0]);e.target.value=""}
