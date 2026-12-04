@@ -709,12 +709,17 @@ function spotsView(){
 }
 const tiles=()=>L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"});
 let spotMap=null;
+function catchPop(c){const ph=photoRefs(c)[0];return `<div class="mpop">${ph?pimg(ph.pid,"",'class="mpimg"'):`<div class="mpfish">${fishSvg(c.species)}</div>`}<b>${esc(c.species)}${c.lengthCm?" · "+fmtL(c.lengthCm):""}</b><span>${fmtD(c.at)}${fmtT(c.at)?", "+fmtT(c.at)+" Uhr":""}</span>${c.spot?`<span>${esc(c.spot)}</span>`:""}<button class="btn sm" data-open="${esc(c.id)}">Fang öffnen</button></div>`}
+function spotPop(s){const cs=sortedCatches().filter(c=>c.spot===s.name);
+ return `<div class="mpop"><b>${esc(s.name)}</b><span>${[s.water,pl(cs.length,"Fang","Fänge")].filter(Boolean).map(esc).join(" · ")}</span>${cs.length?`<div class="mplist">${cs.slice(0,8).map(c=>`<button data-open="${esc(c.id)}"><span>${esc(c.species)}${c.lengthCm?" "+fmtL(c.lengthCm):""}</span><small>${fmtD(c.at)}</small></button>`).join("")}${cs.length>8?`<small>und ${cs.length-8} weitere</small>`:""}</div>`:""}<button class="btn sm" data-spotedit="${esc(s.name)}">Spot bearbeiten</button></div>`}
 function drawSpotMap(el){
  if(!window.L){el.innerHTML='<p class="loading">Karte offline nicht verfügbar.</p>';return}
  const m=L.map(el,{zoomControl:true,attributionControl:true});maps.push(m);spotMap=m;tiles().addTo(m);
- const pts=[],mx=Math.max(1,...spotDocs().map(s=>catches().filter(c=>c.spot===s.name).length));
- catches().filter(c=>c.lat!=null).forEach(c=>{L.circleMarker([+c.lat,+c.lon],{radius:5,color:"#145247",weight:1.5,fillColor:"#9cc8a8",fillOpacity:.95}).addTo(m).bindPopup(`<b>${esc(c.species)}</b> ${c.lengthCm?fmtL(c.lengthCm):""}<br>${fmtD(c.at)}`);pts.push([+c.lat,+c.lon])});
- spotDocs().filter(s=>s.lat!=null).forEach(s=>{const n=catches().filter(c=>c.spot===s.name).length;L.circleMarker([+s.lat,+s.lon],{radius:8+10*n/mx,color:"#fff",weight:2,fillColor:"#ff5a1f",fillOpacity:.9}).addTo(m).bindPopup(`<b>${esc(s.name)}</b><br>${pl(n,"Fang","Fänge")}`);pts.push([+s.lat,+s.lon])});
+ m.createPane("spots").style.zIndex=610;m.createPane("fish").style.zIndex=620;
+ const pts=[];
+ // spots first (underneath), catches on top so every catch stays tappable
+ spotDocs().filter(s=>s.lat!=null).forEach(s=>{const n=catches().filter(c=>c.spot===s.name).length;L.circleMarker([+s.lat,+s.lon],{pane:"spots",radius:Math.min(18,10+Math.sqrt(n)*2),color:"#fff",weight:2.5,fillColor:"#ff5a1f",fillOpacity:.88}).addTo(m).bindPopup(spotPop(s),{maxWidth:260});pts.push([+s.lat,+s.lon])});
+ catches().filter(c=>c.lat!=null).forEach(c=>{L.circleMarker([+c.lat,+c.lon],{pane:"fish",radius:6,color:"#0e3a34",weight:2,fillColor:"#9cc8a8",fillOpacity:1}).addTo(m).bindPopup(catchPop(c),{maxWidth:240});pts.push([+c.lat,+c.lon])});
  if(pts.length)m.fitBounds(pts,{padding:[40,40],maxZoom:14});else{const h=homeLoc();m.setView([h.lat,h.lon],h.name==="Mitte Deutschlands"?6:12)}
 }
 function miniMap(el,lat,lon,onPick){

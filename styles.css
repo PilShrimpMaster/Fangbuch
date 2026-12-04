@@ -408,3 +408,14 @@ details.grp .fgrid{padding-bottom:14px}
 .hooks.dark i.on{background:var(--bob)}
 .today.nextd{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:600px){#rulesform table{table-layout:fixed}#rulesform th:first-child,#rulesform td:first-child{width:34%}#rulesform input{width:100%;min-width:0;padding-inline:6px;box-sizing:border-box}#rulesform td b{font-size:13px;word-break:break-word}}
+/* map popups */
+.mpop{display:grid;gap:4px;min-width:180px;font:14px/1.35 var(--text)}
+.mpop b{font:700 17px/1.2 var(--disp)}
+.mpop>span{color:#5a6b66;font-size:13px}
+.mpop .btn{margin-top:6px;justify-self:start}
+.mpimg{width:100%;height:110px;object-fit:cover;border-radius:8px}
+.mpfish{background:linear-gradient(160deg,#0e3a34,#145247);border-radius:8px;padding:6px 10px}
+.mpfish svg{width:100%;height:auto}
+.mplist{display:grid;gap:2px;margin-top:4px;max-height:190px;overflow:auto}
+.mplist button{display:flex;justify-content:space-between;gap:10px;border:0;background:#f1f4f2;border-radius:8px;padding:6px 8px;font:inherit;font-size:13.5px;text-align:left;cursor:pointer;color:#0f2a25}
+.mplist button small{color:#5a6b66;white-space:nowrap}
