@@ -267,7 +267,25 @@ function fishingDays(list=catches(),ss=sessions()){
  const m={};const get=k=>m[k]||(m[k]={date:k,catches:[],sessions:[],spots:new Set(),weather:new Set(),baits:new Set(),hours:0});
  ss.forEach(s=>{const d=get(dayKey(s.date));d.sessions.push(s);if(s.spot)d.spots.add(s.spot);if(s.weather)d.weather.add(s.weather);String(s.baits||"").split(",").map(x=>x.trim()).filter(Boolean).forEach(b=>d.baits.add(b));d.hours+=+s.hours||0});
  list.forEach(c=>{const d=get(dayKey(c.at));d.catches.push(c);if(c.spot)d.spots.add(c.spot);if(c.weather)d.weather.add(c.weather);if(c.bait)d.baits.add(c.bait)});
- return Object.values(m).sort((a,b)=>b.date.localeCompare(a.date));
+ return Object.values(m).map(dayConds).sort((a,b)=>b.date.localeCompare(a.date));
+}
+/* Conditions of a fishing day, for success rates and the forecast. A logged session (also one without a catch)
+   wins over values taken from the day's catches. */
+const MOONN=["Neumond","Zun. Sichel","Erstes Viertel","Zun. Mond","Vollmond","Abn. Mond","Letztes Viertel","Abn. Sichel"];
+const tempBin=t=>Math.max(-1,Math.min(5,Math.floor(t/5))),TEMPL=["unter 0 °C","0–5 °C","5–10 °C","10–15 °C","15–20 °C","20–25 °C","ab 25 °C"];
+const windBin=w=>Math.min(4,Math.floor(w/2)),WINDL=["0–1 Bft","2–3 Bft","4–5 Bft","6–7 Bft","ab 8 Bft"];
+function dayConds(d){
+ const pick=k=>{const sv=d.sessions.map(s=>s[k]).filter(has).map(Number);if(sv.length)return avg(sv);const cv=d.catches.map(c=>c[k]).filter(has).map(Number);return cv.length?avg(cv):null};
+ const dd=new Date(d.date+"T12:00"),t=pick("airTemp"),w=pick("wind"),tr=pick("pressureTrend");
+ d.month=dd.getMonth();d.moon=moon(dd).idx;d.tB=t==null?null:tempBin(t);d.wB=w==null?null:windBin(w);d.trend=tr==null?"":trendLabel(tr);
+ d.monthS=new Set([MON[d.month]]);d.moonS=new Set([MOONN[d.moon]]);d.tempS=new Set(d.tB==null?[]:[TEMPL[d.tB+1]]);d.windS=new Set(d.wB==null?[]:[WINDL[d.wB]]);d.trendS=new Set(d.trend?["Luftdruck "+d.trend]:[]);
+ return d;
+}
+/* Catch rate per condition relative to the overall rate (catches per fishing day), shrunk towards 1 for few days. */
+function rateFactors(days,keyFn,a=3){
+ const R=days.reduce((x,d)=>x+d.catches.length,0)/(days.length||1),m={};if(!R)return{};
+ days.forEach(d=>{const k=keyFn(d);if(k==null||k==="")return;const e=m[k]||(m[k]={c:0,n:0});e.c+=d.catches.length;e.n++});
+ const out={};for(const k in m)out[k]=((m[k].c+a*R)/(m[k].n+a))/R;return out;
 }
 function quota(days,key){const m={};days.forEach(d=>d[key].forEach(v=>{m[v]=m[v]||[0,0];m[v][1]++;if(d.catches.length)m[v][0]++}));return Object.entries(m).sort((a,b)=>b[1][0]/b[1][1]-a[1][0]/a[1][1]||b[1][1]-a[1][1])}
 const trendLabel=t=>t==null||t===""?"":t<=-1?"fallend":t>=1?"steigend":"stabil";
@@ -511,7 +529,7 @@ function statsView(){
  const avgBy=Object.entries(cs.reduce((m,c)=>{(m[c.species]=m[c.species]||[]).push(c);return m},{})).map(([sp,l])=>{const L=l.map(c=>+c.lengthCm).filter(Boolean),G=l.map(c=>+c.weightG).filter(Boolean);return{sp,n:l.length,al:L.length?L.reduce((a,b)=>a+b,0)/L.length:0,ml:L.length?Math.max(...L):0,ag:G.length?G.reduce((a,b)=>a+b,0)/G.length:0}}).sort((a,b)=>b.n-a.n);
  const baitQ=count(cs,"bait").slice(0,8).map(([b,n])=>{const L=cs.filter(c=>c.bait===b).map(c=>+c.lengthCm).filter(Boolean);return[b,n,n,L.length?L.reduce((x,y)=>x+y,0)/L.length:0]});
  const qfmt=v=>`${Math.round(v[0]/v[1]*100)} % <small>${v[0]}/${pl(v[1],"Tag","Tage")}</small>`;
- const qrows=list=>rowsHtml(list.slice(0,8).map(([k,v])=>[k,v,v[0]/v[1]]),qfmt);
+ const qrows=(list,k=8)=>rowsHtml(list.slice(0,k).map(([k,v])=>[k,v,v[0]/v[1]]),qfmt);
  const species=[...new Set(cs.map(c=>c.species))];if(SP)evoSpecies=SP;else if(!species.includes(evoSpecies))evoSpecies=count(cs,"species")[0]?.[0]||"";
  const pres=cs.filter(c=>has(c.pressure)),pr=[["unter 1005",0,1005],["1005–1015",1005,1015],["1015–1025",1015,1025],["über 1025",1025,9999]].map(([l,a,b])=>[l+" hPa",pres.filter(c=>c.pressure>=a&&c.pressure<b).length]).filter(x=>x[1]);
  const tr=count(cs.filter(c=>has(c.pressureTrend)).map(c=>({t:trendLabel(c.pressureTrend)})),"t").map(([k,n])=>["Luftdruck "+k,n]);
@@ -527,6 +545,11 @@ function statsView(){
  ${SP?"":`<div class="panel w"><h2>Durchschnittsgrößen je Art</h2><p class="hint">Anzahl, Durchschnitt und Bestwert</p><div class="scroll"><table><thead><tr><th>Art</th><th class="n">Fänge</th><th class="n">Ø Länge</th><th class="n">Max.</th><th class="n">Ø Gewicht</th></tr></thead><tbody>${avgBy.map(r=>`<tr><td>${esc(r.sp)}</td><td class="n">${r.n}</td><td class="n">${r.al?fmtL(Math.round(r.al*10)/10):"–"}</td><td class="n">${r.ml?fmtL(r.ml):"–"}</td><td class="n">${r.ag?fmtW(r.ag):"–"}</td></tr>`).join("")}</tbody></table></div></div>`}
  <div class="panel t"><h2>Erfolgsquote je Spot</h2><p class="hint">Anteil der Angeltage mit Fang</p>${qrows(quota(days,"spots"))}</div>
  <div class="panel t"><h2>Erfolgsquote je Wetter</h2><p class="hint">Anteil der Angeltage mit Fang</p>${qrows(quota(days,"weather"))}</div>
+ <div class="panel t"><h2>Erfolgsquote je Temperatur</h2><p class="hint">Lufttemperatur, Tage mit Fang von allen Angeltagen</p>${qrows(quota(days,"tempS").sort((a,b)=>TEMPL.indexOf(a[0])-TEMPL.indexOf(b[0])))}</div>
+ <div class="panel t"><h2>Erfolgsquote je Wind</h2><p class="hint">Windstärke, Tage mit Fang von allen Angeltagen</p>${qrows(quota(days,"windS").sort((a,b)=>WINDL.indexOf(a[0])-WINDL.indexOf(b[0])))}</div>
+ <div class="panel t"><h2>Erfolgsquote je Druckverlauf</h2><p class="hint">Luftdruck in den 3 Stunden davor</p>${qrows(quota(days,"trendS"))}</div>
+ <div class="panel t"><h2>Erfolgsquote je Mondphase</h2><p class="hint">Tage mit Fang von allen Angeltagen</p>${qrows(quota(days,"moonS").sort((a,b)=>MOONN.indexOf(a[0])-MOONN.indexOf(b[0])))}</div>
+ <div class="panel t"><h2>Erfolgsquote je Monat</h2><p class="hint">Tage mit Fang von allen Angeltagen</p>${qrows(quota(days,"monthS").sort((a,b)=>MON.indexOf(a[0])-MON.indexOf(b[0])),12)}</div>
  <div class="panel t"><h2>Erfolgsquote je Köder</h2><p class="hint">Tage mit Fang, an denen der Köder im Einsatz war</p>${qrows(quota(days,"baits"))}</div>
  ${SP?"":`<div class="panel t"><h2>Arten</h2><p class="hint">Fänge je Fischart</p>${rowsHtml(count(cs,"species").slice(0,10))}</div>`}
  <div class="panel t"><h2>Top-Köder</h2><p class="hint">Fänge und Ø Länge</p>${rowsHtml(baitQ,(n,e)=>`${n}${e[3]?` <small>Ø ${Math.round(e[3])} cm</small>`:""}`)}</div>
@@ -610,20 +633,32 @@ function forecastModel(sp){
  const trC={},trN=cs.filter(c=>has(c.pressureTrend)).length;cs.forEach(c=>{if(has(c.pressureTrend)){const k=trendLabel(c.pressureTrend);trC[k]=(trC[k]||0)+1}});
  const curve=(date,sunApi)=>{const st=sunApi||sun(date,loc.lat,loc.lon);const r=st?hourOf(st.rise):6,s=st?hourOf(st.set):20;
   const prior=Array.from({length:24},(_,h)=>.35+Math.exp(-((h+.5-r)**2)/4.5)+Math.exp(-((h+.5-s)**2)/4.5)),pm=prior.reduce((a,b)=>a+b,0)/24;
-  return{st,v:prior.map((p,h)=>(1-w)*p/pm+w*sm[h]/smMean)}};
+  return{st,v:prior.map((p,h)=>((1-w)*p/pm+w*sm[h]/smMean)*((1-bh)+bh*hf[h]))}};
+ // days without a catch: turn "when did I catch" into "how likely was a catch when I went"
+ const fdays=fishingDays().map(d=>sp?{...d,catches:d.catches.filter(c=>c.species===sp)}:d),blank=fdays.filter(d=>!d.catches.length).length,b=blank/(blank+4);
+ const rf={month:rateFactors(fdays,d=>d.month),moon:rateFactors(fdays,d=>d.moon),wx:rateFactors(fdays,d=>[...d.weather][0]),trend:rateFactors(fdays,d=>d.trend),t:rateFactors(fdays,d=>d.tB),w:rateFactors(fdays,d=>d.wB)};
+ const mix=(f,key,k)=>b&&k!=null&&k!==""?(1-b)*f+b*(rf[key][k]??1):f;
+ // hours actually fished (sessions with Von/Bis) against catches in those hours
+ const eff=Array(24).fill(0),hc=Array(24).fill(0);let timed=0;
+ fdays.forEach(d=>{let tw=d.sessions.filter(x=>x.from||x.to).map(x=>sessionWindow(x.from,x.to,x.hours)).filter(Boolean);
+  if(tw.length)timed++;else{const hs=d.catches.map(c=>dt(c.at).getHours()).filter(h=>!isNaN(h));if(!hs.length)return;tw=[{a:(Math.min(...hs)-1)*60,b:(Math.max(...hs)+2)*60}]} // untimed catch day: roughly around the bites
+ 
+  tw.forEach(w=>{for(let mm=Math.floor(w.a/60)*60;mm<w.b;mm+=60)eff[((mm/60)%24+24)%24]+=1});d.catches.forEach(c=>{const x=dt(c.at);if(!isNaN(x))hc[x.getHours()]++})});
+ const effT=eff.reduce((x,y)=>x+y,0),hR=effT?hc.reduce((x,y)=>x+y,0)/effT:0,bh=hR?timed/(timed+4):0;
+ const hf=eff.map((e,h)=>hR?((hc[h]+2*hR)/(e+2))/hR:1);
  const tB=cs.filter(c=>has(c.airTemp)).map(c=>Math.floor(+c.airTemp/5)),tN=tB.length,wB=cs.filter(c=>has(c.wind)).map(c=>Math.min(4,Math.floor(+c.wind/2))),wN=wB.length;
  const dayScore=(date,wx,trend,tmp,wnd)=>{
   const m=date.getMonth(),mi=moon(date).idx;
-  const mf=n?(1-w)+w*(mon[m]*12/n):1,mo=n?(1-w*.6)+w*.6*(mc[mi]*8/n):1;
-  const w2=wxN/(wxN+20)*.6,wf=wx&&wxN?(1-w2)+w2*((wxC[wx]||0)+1)/(wxN+8)*8:1;
-  const w3=trN/(trN+20)*.6,tf=trend&&trN?(1-w3)+w3*((trC[trend]||0)+1)/(trN+3)*3:1;
+  const mf=mix(n?(1-w)+w*(mon[m]*12/n):1,"month",m),mo=mix(n?(1-w*.6)+w*.6*(mc[mi]*8/n):1,"moon",mi);
+  const w2=wxN/(wxN+20)*.6,wf=mix(wx&&wxN?(1-w2)+w2*((wxC[wx]||0)+1)/(wxN+8)*8:1,"wx",wx);
+  const w3=trN/(trN+20)*.6,tf=mix(trend&&trN?(1-w3)+w3*((trC[trend]||0)+1)/(trN+3)*3:1,"trend",trend);
   let xf=1;
-  if(tmp!=null&&tN){const b=Math.floor(tmp/5),hit=tB.filter(x=>Math.abs(x-b)<=0).length,near=tB.filter(x=>Math.abs(x-b)===1).length,w4=tN/(tN+15)*.7;xf*=(1-w4)+w4*((hit+near*.4+.5)/(tN+2))*3.2}
-  if(wnd!=null&&wN){const b=Math.min(4,Math.floor(wnd/2)),hit=wB.filter(x=>x===b).length,w5=wN/(wN+15)*.5;xf*=(1-w5)+w5*((hit+.5)/(wN+2))*3}
+  if(tmp!=null){let f=1;if(tN){const bb=Math.floor(tmp/5),hit=tB.filter(x=>Math.abs(x-bb)<=0).length,near=tB.filter(x=>Math.abs(x-bb)===1).length,w4=tN/(tN+15)*.7;f=(1-w4)+w4*((hit+near*.4+.5)/(tN+2))*3.2}xf*=mix(f,"t",tempBin(tmp))}
+  if(wnd!=null){let f=1;if(wN){const bb=Math.min(4,Math.floor(wnd/2)),hit=wB.filter(x=>x===bb).length,w5=wN/(wN+15)*.5;f=(1-w5)+w5*((hit+.5)/(wN+2))*3}xf*=mix(f,"w",windBin(wnd))}
   const s=Math.max(.05,mf*(.4+.6*mo)*wf*tf*xf);
   const r=sp&&rules()[sp]&&inClosed(rules()[sp],localISO(date).slice(5,10));
   return{s,r:Math.max(1,Math.min(5,Math.round(3+1.6*Math.log2(s)))),closed:!!r}};
- return{curve,dayScore,n,loc,sp};
+ return{curve,dayScore,n,loc,sp,days:fdays.length,blank,timed};
 }
 function fcDays(){
  const j=fcData?.j;if(!j)return null;const D=j.daily,Hh=j.hourly;
@@ -646,7 +681,7 @@ function forecastView(){
  ${spChips(fcSp,"fcsp").replace('class="chips spchips"','class="chips spchips dark"')}
  <div class="season" id="fcfig" style="height:220px;margin-top:8px"></div>
  <div class="fc" style="padding-bottom:22px">${days.map((x,i)=>`<div class="fd"><b>${i?x.d.toLocaleDateString("de-DE",{weekday:"short"}):"Heute"}</b><small>${x.d.toLocaleDateString("de-DE",{day:"numeric",month:"numeric"})}</small><div class="hooks" aria-label="Chance ${x.r} von 5">${[1,2,3,4,5].map(k=>`<i class="${k<=x.r?"on":""}"></i>`).join("")}</div><small>${x.m.em} ${x.f?esc(x.f.wx):""}</small>${x.closed?`<small style="color:#ffb08f;font-weight:700">Schonzeit</small>`:""}${x.f?`<small>${Math.round(x.f.tmin)}–${Math.round(x.f.tmax)} °C · ${x.f.wind} Bft</small>${x.f.trend?`<small>Druck ${x.f.trend}</small>`:""}`:""}</div>`).join("")}</div></div></section>
- <div class="wrap"><div class="rv"><div class="facts wide"><div class="fact"><b>So entsteht die Prognose</b><span>Aus deinen ${pl(fm.n,"Fang","Fängen")}${fcSp?" von "+esc(fcSp):""}: Uhrzeit, Monat, Mondphase, Wetter, Temperatur, Wind und Druckverlauf deiner bisherigen Bisse, verglichen mit der Wettervorhersage. Solange es wenige Fänge sind, ergänzt sie typische Beißzeiten um Morgen- und Abenddämmerung.</span></div><div class="fact"><b>Ort: ${esc(fm.loc.name)}</b><span>${fcData?`Wetter von Open-Meteo, Stand ${new Date(fcData.t).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})} Uhr.`:navigator.onLine?"Wetter wird geladen …":"Offline: Prognose ohne aktuelles Wetter."} Die Prognose nutzt deinen meistbefischten Spot mit Koordinaten.</span></div></div><div class="facts">${topSp||'<div class="fact"><b>Noch keine Arten</b><span>Trag Fänge ein, dann siehst du hier die besten Zeiten je Art.</span></div>'}</div></div></div>`;
+ <div class="wrap"><div class="rv"><div class="facts wide"><div class="fact"><b>So entsteht die Prognose</b><span>Aus deinen ${pl(fm.n,"Fang","Fängen")}${fcSp?" von "+esc(fcSp):""} an ${pl(fm.days,"Angeltag","Angeltagen")}: Uhrzeit, Monat, Mondphase, Wetter, Temperatur, Wind und Druckverlauf, verglichen mit der Wettervorhersage. ${fm.blank?`Die ${pl(fm.blank,"Tag","Tage")} ohne ${fcSp?esc(fcSp):"Fang"} zählen mit: Bedingungen, bei denen du oft leer ausgegangen bist, werden schwächer bewertet.${fm.timed?` Bei ${pl(fm.timed,"Angeltag","Angeltagen")} mit Von/Bis rechnet die Uhrzeit mit Fängen pro geangelter Stunde.`:""}`:"Trag auch Tage ohne Fang ein, dann rechnet die Prognose mit echten Erfolgsquoten statt nur mit deinen Bissen."} Solange es wenige Fänge sind, ergänzt sie typische Beißzeiten um Morgen- und Abenddämmerung.</span></div><div class="fact"><b>Ort: ${esc(fm.loc.name)}</b><span>${fcData?`Wetter von Open-Meteo, Stand ${new Date(fcData.t).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})} Uhr.`:navigator.onLine?"Wetter wird geladen …":"Offline: Prognose ohne aktuelles Wetter."} Die Prognose nutzt deinen meistbefischten Spot mit Koordinaten.</span></div></div><div class="facts">${topSp||'<div class="fact"><b>Noch keine Arten</b><span>Trag Fänge ein, dann siehst du hier die besten Zeiten je Art.</span></div>'}</div></div></div>`;
 }
 function spInsights(sp){
  const l=catches().filter(c=>c.species===sp);if(!l.length)return"";
