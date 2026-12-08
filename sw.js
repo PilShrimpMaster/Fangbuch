@@ -1,5 +1,5 @@
 /* Fangbuch service worker: app shell offline, map tiles cached as you browse. */
-const V="fangbuch-v15";
+const V="fangbuch-v16";
 const SHELL=["./","./index.html","./styles.css","./app.js","./data.js","./fish.js","./bait.js","./config.js","./manifest.webmanifest","./icons/icon-192.png","./icons/icon-512.png","./icons/apple-touch-icon.png",
  "./vendor/leaflet/leaflet.js","./vendor/leaflet/leaflet.css","./vendor/leaflet/images/marker-icon.png","./vendor/leaflet/images/marker-icon-2x.png","./vendor/leaflet/images/marker-shadow.png",
  "./vendor/supabase/supabase.js","./vendor/supabase/591.supabase.js"];

@@ -202,6 +202,51 @@ async function fetchWeather(lat,lon,at){
  let wx=WMO(H.weather_code[i]);const ws=H.wind_speed_10m[i];if(bft(ws)>=6&&["Sonnig","Leicht bewölkt","Bedeckt"].includes(wx))wx="Windig";
  return{weather:wx,airTemp:Math.round(H.temperature_2m[i]*10)/10,pressure:Math.round(H.pressure_msl[i]),pressureTrend:Math.round((H.pressure_msl[i]-H.pressure_msl[Math.max(0,i-3)])*10)/10,wind:bft(ws),windDir:dir8(H.wind_direction_10m[i])};
 }
+/* Weather for a fishing session: aggregates the hourly values over the time window.
+   Window: from–to if known (or from/to ± duration); otherwise daylight (sunrise–sunset). */
+const hm=t=>{const m=String(t||"").match(/^(\d{1,2}):(\d{2})/);return m?+m[1]*60+ +m[2]:null};
+const hmStr=min=>{min=((min%1440)+1440)%1440;return String(Math.floor(min/60)).padStart(2,"0")+":"+String(Math.round(min%60)).padStart(2,"0")};
+function sessionWindow(from,to,hours){
+ let a=hm(from),b=hm(to);const h=+hours>0?+hours*60:null;
+ if(a!=null&&b==null&&h)b=a+h;else if(b!=null&&a==null&&h)a=b-h;
+ if(a!=null&&b!=null){if(b<=a)b+=1440;return{a,b}}
+ if(a!=null)return{a,b:a+60};if(b!=null)return{a:b-60,b};
+ return null;
+}
+async function fetchSessionWeather(lat,lon,date,from,to,hours){
+ const ago=(Date.now()-new Date(date+"T12:00"))/864e5;
+ if(ago<-14)throw new Error("Für dieses Datum gibt es noch keine Wetterdaten");
+ const base=ago>60?"https://archive-api.open-meteo.com/v1/archive":"https://api.open-meteo.com/v1/forecast";
+ const dd=k=>{const x=new Date(date+"T12:00");x.setDate(x.getDate()+k);return localISO(x).slice(0,10)};
+ const url=`${base}?latitude=${(+lat).toFixed(4)}&longitude=${(+lon).toFixed(4)}&start_date=${dd(-1)}&end_date=${ago<1.5?date:dd(1)}&hourly=temperature_2m,pressure_msl,wind_speed_10m,wind_direction_10m,weather_code,precipitation&daily=sunrise,sunset&wind_speed_unit=ms&timezone=auto`;
+ const r=await fetch(url);if(!r.ok)throw new Error("Wetterdienst nicht erreichbar");const j=await r.json(),H=j.hourly;
+ if(!H)throw new Error("Keine Wetterdaten für diesen Tag");
+ const t0=H.time.indexOf(date+"T00:00");if(t0<0)throw new Error("Keine Wetterdaten für diesen Tag");
+ let w=sessionWindow(from,to,hours),day=false;
+ if(!w){const di=j.daily?.time?.indexOf(date)??-1,sr=di>=0?hm(String(j.daily.sunrise[di]).slice(11)):null,ss=di>=0?hm(String(j.daily.sunset[di]).slice(11)):null;w={a:sr??360,b:ss??1200};day=true}
+ // hourly samples whose hour overlaps the window (an hour value stands for its full hour)
+ const idx=[];for(let m=Math.floor(w.a/60)*60;m<w.b;m+=60){const i=t0+m/60;if(i>=0&&i<H.time.length&&H.pressure_msl[i]!=null)idx.push(i)}
+ if(!idx.length)throw new Error("Keine Wetterdaten für diesen Zeitraum");
+ const vals=k=>idx.map(i=>H[k][i]).filter(v=>v!=null),avg=a=>a.reduce((x,y)=>x+y,0)/a.length,r1=v=>Math.round(v*10)/10;
+ const T=vals("temperature_2m"),P=vals("pressure_msl"),W=vals("wind_speed_10m"),rain=vals("precipitation").reduce((x,y)=>x+y,0);
+ const cats={};idx.forEach(i=>{const c=WMO(H.weather_code[i]);cats[c]=(cats[c]||0)+1});
+ let wx=Object.entries(cats).sort((a,b)=>b[1]-a[1])[0][0];
+ if(cats.Gewitter)wx="Gewitter";else if((cats.Schnee||0)>=idx.length/3)wx="Schnee";else if((cats.Regen||0)>=idx.length/3)wx="Regen";
+ const wAvg=avg(W);if(bft(wAvg)>=6&&["Sonnig","Leicht bewölkt","Bedeckt"].includes(wx))wx="Windig";
+ let sx=0,sy=0;idx.forEach(i=>{const d=H.wind_direction_10m[i],v=H.wind_speed_10m[i];if(d!=null&&v!=null){sx+=v*Math.sin(d*Math.PI/180);sy+=v*Math.cos(d*Math.PI/180)}});
+ const mid=idx[Math.floor(idx.length/2)],pAt=i=>H.pressure_msl[Math.max(0,i)];
+ return{weather:wx,airTemp:r1(avg(T)),airMin:r1(Math.min(...T)),airMax:r1(Math.max(...T)),pressure:Math.round(avg(P)),
+  pressureTrend:r1(pAt(mid)-pAt(mid-3)),pressureChange:r1(P[P.length-1]-pAt(idx[0]-1)),
+  wind:bft(wAvg),windMax:bft(Math.max(...W)),windDir:(sx||sy)?dir8(Math.atan2(sx,sy)*180/Math.PI):"",rain:r1(rain),
+  wxFrom:hmStr(w.a),wxTo:hmStr(w.b),wxDaylight:day};
+}
+function sessionWxText(w){
+ if(!w||!w.weather)return"";
+ const t=has(w.airMin)&&has(w.airMax)&&w.airMin!==w.airMax?`${nf.format(w.airMin)}–${nf.format(w.airMax)} °C`:has(w.airTemp)?nf.format(w.airTemp)+" °C":"";
+ const pc=has(w.pressureChange)?`${w.pressure} hPa (${w.pressureChange>0?"+":""}${nf.format(w.pressureChange)} im Zeitraum)`:has(w.pressure)?w.pressure+" hPa":"";
+ return [w.weather,t,pc,has(w.wind)?`Wind ${w.wind}${w.windMax>w.wind?"–"+w.windMax:""} Bft${w.windDir?" aus "+w.windDir:""}`:"",has(w.rain)&&w.rain>0?nf.format(w.rain)+" mm Regen":""].filter(Boolean).join(", ")+
+  (w.wxFrom?` · ${w.wxDaylight?"tagsüber ":""}${w.wxFrom}–${w.wxTo} Uhr`:"");
+}
 async function getForecast(){
  const loc=homeLoc(),key="fb.fc";
  try{const c=JSON.parse(lsGet(key,"null"));if(c&&Date.now()-c.t<30*6e4&&Math.abs(c.loc.lat-loc.lat)<.01&&Math.abs(c.loc.lon-loc.lon)<.01)return c}catch(e){}
@@ -727,7 +772,7 @@ function miniMap(el,lat,lon,onPick){
  let mk=lat!=null?L.marker([lat,lon]).addTo(m):null;m.setView(lat!=null?[lat,lon]:[DEF_LOC.lat,DEF_LOC.lon],lat!=null?14:6);
  if(onPick)m.on("click",e=>{if(mk)mk.setLatLng(e.latlng);else mk=L.marker(e.latlng).addTo(m);onPick(e.latlng.lat,e.latlng.lng)});
  setTimeout(()=>m.invalidateSize(),300);
- return{map:m,set(la,lo){if(mk)mk.setLatLng([la,lo]);else mk=L.marker([la,lo]).addTo(m);m.setView([la,lo],15)}};
+ return{map:m,clear(){if(mk){m.removeLayer(mk);mk=null}},set(la,lo){if(mk)mk.setLatLng([la,lo]);else mk=L.marker([la,lo]).addTo(m);m.setView([la,lo],15)}};
 }
 /* ---------- review ---------- */
 function reviewView(){
@@ -992,27 +1037,77 @@ function openDetail(id){
  openSheet(fmtD(c.at),body,`<button class="btn dng" data-del="${esc(c.id)}">Löschen</button><button class="btn pri" data-edit="${esc(c.id)}">Bearbeiten</button>`);
  if(c.lat!=null){const el=$("#dmap");setTimeout(()=>{const mm=miniMap(el,+c.lat,+c.lon);if(mm){maps.splice(maps.indexOf(mm.map),1);sheetMaps.push(mm.map)}},50)}
 }
+let sessMap=null,sessWxT=null;
 function openSession(s,date){
  const e=s?{...s}:{id:uid("s_"),kind:"session",date:date||nowLocal().slice(0,10),createdAt:new Date().toISOString()};editing=e;
  const dc=catches().filter(c=>dayKey(c.at)===e.date);
  openSheet(s?"Angeltag bearbeiten":"Angeltag eintragen",`<form id="sf" class="fgrid" novalidate>
  <div class="f"><label for="s-date">Datum</label><input id="s-date" type="date" value="${esc(e.date)}"></div>
  ${fld("s-h","Dauer",e.hours,{type:"number",im:"decimal",step:"0.5",unit:"Std.",ph:"z. B. 4"})}
+ <div class="f"><label for="s-from">Von <small>(optional)</small></label><input id="s-from" type="time" value="${esc(e.from)}"></div>
+ <div class="f"><label for="s-to">Bis <small>(optional)</small></label><input id="s-to" type="time" value="${esc(e.to)}"></div>
  ${fld("s-spot","Gewässer / Spot",e.spot,{list:"dl-spot",ph:"Wo warst du?",w:1})}
+ <div class="w"><span class="lb">Ungefähre Stelle <small>(erscheint nicht auf der Fangkarte)</small></span><div class="map sm" id="smap"></div>
+ <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap"><button type="button" class="btn sm" data-act="sgeo">${ic.loc}Aktueller Standort</button><button type="button" class="btn sm" data-act="sclr" id="sclr"${e.lat!=null?"":" hidden"}>Stelle entfernen</button><span style="font-size:13px;color:var(--mute)" id="sllt">${e.lat!=null?"Stelle gesetzt":"oder auf die Karte tippen"}</span></div></div>
+ <div class="geo w"><span id="swxsum">${e.weatherAuto?esc(sessionWxText(e))||"automatisch":"Wetter wird automatisch geladen, sobald Stelle und Datum feststehen."}</span><button type="button" class="btn sm" data-act="swx">Wetter laden</button></div>
  <div class="f"><label for="s-wx">Wetter</label><select id="s-wx">${opts(WEATHER,e.weather)}</select></div>
  ${fld("s-pr","Luftdruck",e.pressure,{type:"number",im:"numeric",unit:"hPa"})}
  ${fld("s-air","Lufttemperatur",e.airTemp,{type:"number",im:"decimal",unit:"°C"})}
+ ${fld("s-wind","Wind",e.wind,{type:"number",im:"numeric",step:"1",unit:"Bft",ph:"0–12"})}
+ <div class="f"><label for="s-wd">Windrichtung</label><select id="s-wd">${opts(WINDDIR,e.windDir)}</select></div>
  ${fld("s-wtmp","Wassertemperatur",e.waterTemp,{type:"number",im:"decimal",unit:"°C"})}
  ${fld("s-baits","Eingesetzte Köder",e.baits,{ph:"Mit Komma trennen",w:1})}
  <div class="f w"><label for="s-no">Notizen</label><textarea id="s-no" placeholder="Bedingungen, Beobachtungen …">${esc(e.notes)}</textarea></div>
  <p class="note w" style="margin:0">${dc.length?`An diesem Tag: ${pl(dc.length,"Fang","Fänge")}.`:"Kein Fang an diesem Tag, wird als Schneidertag gezählt."}</p>
  <datalist id="dl-spot">${spotNames().map(x=>`<option value="${esc(x)}">`).join("")}</datalist><div id="cfm" class="w"></div></form>`,
  `${s?`<button class="btn dng" data-del="${esc(e.id)}">Löschen</button>`:`<button class="btn" data-close>Abbrechen</button>`}<button class="btn pri" form="sf" type="submit">Speichern</button>`);
+ setTimeout(()=>{
+  const el=$("#smap");if(!el)return;
+  sessMap=miniMap(el,e.lat!=null?+e.lat:null,e.lon!=null?+e.lon:null,(la,lo)=>setSessLoc(la,lo,false));
+  if(!sessMap)return;maps.splice(maps.indexOf(sessMap.map),1);sheetMaps.push(sessMap.map);
+  if(e.lat==null){const sl=spotLoc(e.spot);const h=sl||homeLoc();sessMap.map.setView([h.lat,h.lon],sl?14:h.name==="Mitte Deutschlands"?6:11)}
+ },50);
+}
+function setSessLoc(la,lo,move){
+ if(!editing||editing.kind!=="session")return;
+ if(la==null){delete editing.lat;delete editing.lon}else{editing.lat=+la.toFixed(5);editing.lon=+lo.toFixed(5);if(move)sessMap?.set(la,lo)}
+ const c=$("#sclr");if(c)c.hidden=la==null;const t=$("#sllt");if(t)t.textContent=la==null?"Stelle entfernt":"Stelle gesetzt";
+ if(la==null)sessMap?.clear();
+ sessWxSoon();
+}
+const sessLoc=()=>editing?.lat!=null?{lat:+editing.lat,lon:+editing.lon}:spotLoc($("#s-spot")?.value.trim());
+function sessWxSoon(){
+ clearTimeout(sessWxT);if(!$("#sf")||!sessLoc())return;
+ // only refresh automatically if the weather came from the service or is still empty
+ if(!editing.weatherAuto&&($("#s-wx").value||$("#s-pr").value||$("#s-air").value))return;
+ sessWxT=setTimeout(()=>doSessWeather(true),500);
+}
+async function doSessWeather(silent){
+ const loc=sessLoc(),s=$("#swxsum");
+ if(!loc){if(!silent)toast("Setz erst die Stelle auf der Karte oder wähle einen Spot mit Koordinaten");return}
+ const date=$("#s-date").value;if(!date)return;
+ if(s)s.textContent="Wetter lädt …";
+ try{const w=await fetchSessionWeather(loc.lat,loc.lon,date,$("#s-from").value,$("#s-to").value,num($("#s-h").value));if(!$("#sf"))return;
+  const set=(id,v)=>{const el=$(id);if(el&&v!=null)el.value=v};
+  set("#s-wx",w.weather);set("#s-air",w.airTemp);set("#s-pr",w.pressure);set("#s-wind",w.wind);set("#s-wd",w.windDir);
+  Object.assign(editing,w);
+  editing.weatherAuto=true;if(s)s.textContent="automatisch: "+sessionWxText({...editing,...w});
+  if(!silent)toast("Wetter übernommen");
+ }catch(er){if(s)s.textContent=navigator.onLine?er.message:"Offline: Wetter später über „Wetter laden“ nachtragen";if(!silent)toast(navigator.onLine?er.message:"Offline")}
+}
+function sessTimes(changed){
+ // keep Von / Bis / Dauer consistent
+ const a=hm($("#s-from").value),b=hm($("#s-to").value),h=num($("#s-h").value);
+ if(a!=null&&b!=null&&changed!=="s-h"){let d=b-a;if(d<=0)d+=1440;$("#s-h").value=Math.round(d/30)/2}
+ else if(a!=null&&b==null&&h>0)$("#s-to").value=hmStr(a+h*60);
+ else if(a!=null&&b!=null&&changed==="s-h"&&h>0)$("#s-to").value=hmStr(a+h*60);
 }
 async function submitSession(ev){
  ev.preventDefault();const v=id=>$(id).value.trim(),n=id=>num(v(id));
- const s={...editing,date:v("#s-date")||nowLocal().slice(0,10),hours:n("#s-h"),spot:v("#s-spot"),weather:v("#s-wx"),pressure:n("#s-pr"),airTemp:n("#s-air"),waterTemp:n("#s-wtmp"),baits:v("#s-baits"),notes:$("#s-no").value.trim()};
- await saveDoc(s);closeSheet();toast("Angeltag gespeichert");
+ const s={...editing,date:v("#s-date")||nowLocal().slice(0,10),hours:n("#s-h"),from:v("#s-from"),to:v("#s-to"),spot:v("#s-spot"),weather:v("#s-wx"),pressure:n("#s-pr"),airTemp:n("#s-air"),wind:n("#s-wind"),windDir:v("#s-wd"),waterTemp:n("#s-wtmp"),baits:v("#s-baits"),notes:$("#s-no").value.trim()};
+ if(!s.from)delete s.from;if(!s.to)delete s.to;
+ if(s.weatherAuto&&(s.weather!==editing.weather&&editing.weather!=null||s.pressure!==editing.pressure&&editing.pressure!=null))s.weatherAuto=false;
+ clearTimeout(sessWxT);await saveDoc(s);closeSheet();toast("Angeltag gespeichert");
 }
 let pickMap=null;
 function openSpot(name){
@@ -1198,6 +1293,9 @@ document.addEventListener("click",async e=>{
   else if(a==="quickfill")quickFill();else if(a==="session")openSession();else if(a==="spot")openSpot("");else if(a==="goal")openGoal();
   else if(a==="geo"){const p=await doGeo(false);if(p)doWeather(true)}
   else if(a==="wx")doWeather(false);
+  else if(a==="swx")doSessWeather(false);
+  else if(a==="sclr")setSessLoc(null);
+  else if(a==="sgeo"){try{const p=await getPos();setSessLoc(p.lat,p.lon,true)}catch(er){toast(er.message)}}
   else if(a==="fmap")toggleFormMap();
   else if(a==="gearimport")await gearImport();
   else if(a==="gearphrm"){if(gearPh?.url)URL.revokeObjectURL(gearPh.url);gearPh=null;drawGearThumb()}
@@ -1226,6 +1324,9 @@ document.addEventListener("change",async e=>{
  if(id==="evo"){evoSpecies=e.target.value;const el=$("#evofig");if(el)drawEvo(el)}
  if(id==="f-cr")updateWarn();
  if(id==="f-at"&&(formGeo||spotLoc($("#f-spot")?.value.trim()))&&editing?.weatherAuto)doWeather(true);
+ if(["s-from","s-to","s-h"].includes(id)&&$("#sf")){sessTimes(id);sessWxSoon()}
+ if(id==="s-date")sessWxSoon();
+ if(id==="s-spot"&&$("#sf")){const sl=spotLoc(e.target.value.trim());if(sl&&editing.lat==null&&sessMap)sessMap.map.setView([sl.lat,sl.lon],14);sessWxSoon()}
  if(id==="a-geo")lsSet("fb.autogeo",e.target.checked?"1":"0");
  if(id==="q-ph"&&e.target.files[0]){const f=e.target.files[0];gearPh={file:f,url:URL.createObjectURL(f)};drawGearThumb()}
  if(id==="q-cat"||id==="q-sub")gearCatUi();
